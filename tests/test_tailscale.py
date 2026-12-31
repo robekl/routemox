@@ -37,6 +37,7 @@ class Machine:
         self.running, self.login, self.link, self.links = False, "NeedsLogin", "", list(LINKS)
         self.service, self.fails, self.offered, self.wanted = "running", {}, None, None
         self.reachable, self.signs_in_after = True, 2
+        self.has_tag, self.health = True, []  # has_tag: the policy of the account knows the tag
         self.packages = dict.fromkeys(PACKAGES, "not-installed")
         (root / SERVED.lstrip("/")).parent.mkdir(parents=True)
         (root / "run/routemox").mkdir(parents=True)
@@ -81,6 +82,8 @@ class Machine:
         elif command[:2] == ("systemctl", "start"):
             assert self.packages["tailscale"] == "installed"
             self.running = True
+        elif command[:2] == ("systemctl", "restart") and command[-1] == DAEMON_SERVICE:
+            self.link, self.health = "", []
         elif command[0] == "dpkg-query":
             said = "".join(f"{self.packages[name]} " for name in command[-len(PACKAGES) :])
         elif command[:3] == ("tailscale", "status", "--json"):
@@ -100,7 +103,8 @@ class Machine:
 
     def status(self):
         about = {"Online": True, "CapMap": {f"services/{name[4:]}": [] for name in self.offered or ()}}
-        return {"BackendState": self.login, "AuthURL": self.link, "MagicDNSSuffix": "x.ts.net", "Self": about}
+        more = {"AuthURL": self.link, "Health": self.health, "MagicDNSSuffix": "x.ts.net", "Self": about}
+        return {"BackendState": self.login, **more}
 
     def sleep(self, seconds):
         """Someone signs in while the router waits."""
@@ -108,7 +112,9 @@ class Machine:
         assert len(self.slept) < 50
         if self.link and self.login == "NeedsLogin":
             self.signs_in_after -= 1
-            if not self.signs_in_after:
+            if not self.signs_in_after and not self.has_tag:  # the link stays, and refuses from now on
+                self.health = [f"The last login error was: requested tags [{TAG}] are invalid or not permitted"]
+            elif self.signs_in_after <= 0 and not self.health:
                 self.login, self.link = "Running", ""
 
     def bring_up(self):
@@ -138,6 +144,34 @@ def test_a_new_router_ends_up_offering_the_service(machine):
     assert len(machine.links) == 1  # a second link would make the first one worthless
     assert f"--advertise-tags={TAG}" in machine.wanted and "--reset" in machine.wanted
     assert not machine.wanted[0].startswith("tskey") and machine.count("login") == 0  # it would sign the router out
+
+
+def test_a_refused_tag_gives_a_new_link_and_is_said_until_someone_signed_in(machine):
+    machine.has_tag, seen, real = False, [], machine.run
+
+    def look():
+        state = machine.state()
+        seen.append((state.get("link"), state.get("problem")))
+
+    def run(*command, **more):
+        done = real(*command, **more)
+        if command[:2] == ("tailscale", "up"):  # it goes on for some seconds, and the page looks meanwhile
+            look()
+        return done
+
+    def sleep(seconds):
+        look()
+        if machine.count("restart", DAEMON_SERVICE) and not machine.has_tag:  # the owner corrects the policy
+            machine.has_tag, machine.signs_in_after = True, 3
+        Machine.sleep(machine, seconds)
+        if machine.login == "Running":
+            look()
+
+    machine.run, machine.sleep = run, sleep
+    machine.bring_up()
+    assert list(dict.fromkeys(seen)) == [(LINKS[0], None), (LINKS[1], tailscale.REFUSED), (None, None)]
+    assert machine.count("restart", DAEMON_SERVICE) == 1  # each new link makes the one before worthless
+    assert ready(machine) and not machine.there(TROUBLE)
 
 
 def test_the_second_time_changes_nothing(machine):

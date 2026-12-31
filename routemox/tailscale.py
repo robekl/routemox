@@ -29,6 +29,7 @@ INSTALL_SECONDS = 900
 LOOK_SECONDS = 5  # between looks while someone signs in
 AGAIN_SECONDS = 60  # after something failed
 LINK_SECONDS = 10  # to get a link for signing in
+REFUSED = "tag-refused"  # by the account, at the last sign-in
 
 
 def install(*command):
@@ -46,25 +47,31 @@ class Tailscale:
     def __init__(self, site, router, *, root=Path("/"), run=run, install=install, fetch=fetch_bytes, sleep=time.sleep):
         self.site, self.router, self.root = site, router, root
         self.run, self.install_with, self.fetch, self.sleep = run, install, fetch, sleep
+        self.refused = False  # the last sign-in, because of the tag
 
     def bring_up(self):
         """Returns once this router offers the service. Everything here may be done again at any time."""
         note, said = self.root / TROUBLE.lstrip("/"), None
         while True:
             try:
-                wait, code = self.step(), None
+                wait = self.step()
+                code = REFUSED if self.refused else None
             except Trouble as trouble:
                 wait, code = AGAIN_SECONDS, str(trouble)
             if code != said:
                 print(f"tailscale: {code or 'goes on'}", flush=True)
                 said = code
             if code:
-                write(note, json.dumps({"problem": code}).encode())
+                self.tell(code)
             elif note.exists():
                 remove(note)
             if wait is None:
                 return
             self.sleep(wait)
+
+    def tell(self, code):
+        """The web page shows it."""
+        write(self.root / TROUBLE.lstrip("/"), json.dumps({"problem": code}).encode())
 
     def step(self):
         """Do what is missing. Returns how long to wait before looking again, or None when nothing is missing."""
@@ -75,6 +82,15 @@ class Tailscale:
             raise Trouble("not-started")
         now = status(self.run)
         if now.get("BackendState") == "NeedsLogin":
+            # The account refused the tag, for example because its policy did not have it yet. The same link would go on
+            # refusing (measured in December 2026). The daemon keeps the error until it starts again, also with a new
+            # link (1.106.6; health.go, SetAuthRoutineInError). Only its text says so, but it has the name of our tag.
+            if any(TAG in str(said) for said in now.get("Health") or ()):
+                self.refused = True
+                if self.run("systemctl", "restart", DAEMON_SERVICE).returncode:
+                    raise Trouble("not-started")
+                self.tell(REFUSED)  # now, so that the page never shows the new link without the reason
+                now = {}
             # Each call makes a new link, and the daemon forgets the old one (measured, 1.106.6).
             if not now.get("AuthURL"):
                 self.run(*self.up(LINK_SECONDS))  # it always "fails", because nobody has signed in yet
@@ -82,6 +98,7 @@ class Tailscale:
                 if now.get("BackendState") == "NeedsLogin" and not now.get("AuthURL"):
                     raise Trouble("no-link")
             return LOOK_SECONDS
+        self.refused = False
         if now.get("BackendState") not in ("Running", "Stopped"):  # it is starting, or an admin has to approve it
             return LOOK_SECONDS
         for command in (
@@ -172,6 +189,8 @@ def state(site, root=Path("/"), run=run):
         if not now.get("AuthURL"):
             again(run)
         return {"step": "sign-in", "link": now.get("AuthURL") or None, **trouble}
+    if trouble.get("problem") == REFUSED:  # this time it worked
+        trouble = {}
     if said == "NeedsMachineAuth":
         return {"step": "approve"}
     if said != "Running":

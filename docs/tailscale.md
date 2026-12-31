@@ -62,7 +62,8 @@ want that, replace the rule. Tailscale explains how under
 
 - **"May not offer the service yet":** the service is not defined, has other endpoints, or the policy file lacks the entry under
   `autoApprovers`. If you add that entry later, approve the routers by hand on the page of the service.
-- **The sign-in page refuses the tag:** the entry under `tagOwners` is missing.
+- **The sign-in page refuses the tag:** the entry under `tagOwners` is missing, or you are signed in to a different account from the one
+  you prepared. Correct that first. The old link goes on refusing, so take the new one that the page "Access" shows a few seconds later.
 - **You removed a router in the admin console:** open the page Access of Routemox. It shows a new link.
 - **More about it:** `journalctl -u routemox-tailscale -u tailscaled` on the router.
 

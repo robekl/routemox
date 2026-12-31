@@ -139,6 +139,7 @@ export const TAILSCALE_PROBLEMS = {
   "not-installed": "The installation did not work. The router tries again, and its log says more.",
   "no-link": "Tailscale does not answer. The router tries again.",
   "not-started": "Tailscale does not start. The router tries again, and its log says more.",
+  "tag-refused": "Your Tailscale account refused the tag of the routers. Its policy may not have the tag, you may not be allowed to use the tag, or this is a different account. Correct that, then use this new link.",
   refused: "Tailscale refused its settings. The router tries again, and its log says more.",
 };
 

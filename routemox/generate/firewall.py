@@ -54,7 +54,8 @@ PRIVATE = (
     *("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"),
     *("169.254.0.0/16", "192.0.0.0/24", "198.18.0.0/15"),
 )
-POSSIBLE_IPV6 = ("::", "2000::/3", "64:ff9b::/96", "fc00::/7", "fe80::/10")
+LOCAL_IPV6 = "fc00::/7"
+POSSIBLE_IPV6 = ("::", "2000::/3", "64:ff9b::/96", LOCAL_IPV6, "fe80::/10")
 LOW_HALF = "::ffff:ffff:ffff:ffff"  # the part of an IPv6 address a device keeps when the provider's block changes
 
 
@@ -223,6 +224,17 @@ def _forbidden(settings):
             f"{base}update @{REACHED[version]} {{ ether saddr . {ip} daddr counter }}",
             f"{base}counter name to_attackers reject with icmpx admin-prohibited",
         ]
+    return result
+
+
+def _private_places(settings):
+    """Only a network that may open the web page also reaches private addresses behind the WAN: the modem's own page, or
+    the network of another router in front of this one. A guest has no business there."""
+    result = []
+    for n in settings.places.values():
+        if n.internet and not n.web_page:
+            base, no = f'iifname {quoted(n.interfaces)} oifname "{WAN}" ', "reject with icmpx admin-prohibited"
+            result += [f"{base}ip daddr {braces(PRIVATE)} {no}", f"{base}ip6 daddr {LOCAL_IPV6} {no}"]
     return result
 
 
@@ -470,6 +482,7 @@ def table(settings, router):
         forward.append(f"iifname {cards} meta nfproto ipv6 {_FROM} != {cards} counter name wrong_source drop")
     # and nobody on the internet can use an address from inside
     forward.append(f'iifname "{WAN}" meta nfproto ipv6 {_FROM} {quoted(everywhere)} counter name wrong_source drop')
+    forward += _private_places(settings)
     forward += _forbidden(settings)
     # port forwards and automatic mappings
     forward.append(f'iifname "{WAN}" ct status dnat accept')

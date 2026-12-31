@@ -13,10 +13,15 @@ to it. Packets that conntrack counts as `invalid` are dropped.
 | From | To | What happens |
 |---|---|---|
 | A network | The internet | Accepted, unless you turned off internet access for the network. IPv4 goes out with the public address (NAT) |
+| A network | Private addresses behind the WAN, such as the modem's page at `192.168.100.1` | Accepted only for networks that may open the web page. Others get an error at once |
 | A network | Another network | Dropped, unless you allow it for the whole network (`can_reach`) or for one device (an exception) |
 | A network | A port forward at the public IPv4 address | Accepted for every network with internet access, see [Port forwards from inside](#port-forwards-from-inside) |
 | The internet | A device | Dropped, except for port forwards, ports that you opened for IPv6, and automatic port mappings |
 | Anywhere | Anywhere | Dropped if the source address is wrong: one that does not belong to the network it comes from, or one of your own addresses from the internet |
+
+**Private addresses behind the WAN** are more than the modem's page: the network of another router in front of this one, and services that some
+providers run there, such as television or telephone. A network or a WireGuard device that needs one of them has to be allowed to open the web
+page. IPv6 addresses of a router in front of this one are public, so they count as internet.
 
 Three more checks come before these rules: [source addresses from the internet](#source-addresses-from-the-internet),
 [known attackers](#known-attackers) and [blocked devices](#blocked-devices). With [DNS interception](dns.md#dns-interception) on, DNS

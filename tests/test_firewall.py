@@ -49,6 +49,20 @@ def test_who_can_reach_what(site, source, to, version, expected):
     assert passes(site, source, to, version, dport=22) is expected
 
 
+@pytest.mark.parametrize(
+    "address", ["192.168.100.1", "10.99.0.1", "172.20.0.1", "100.64.0.1", "169.254.1.1", "fd00::1"]
+)
+def test_only_networks_with_the_web_page_reach_private_addresses_behind_the_internet_card(site, address):
+    version = 6 if ":" in address else 4
+    modem = ("wan", address, address)
+    assert site.networks["home"].web_page and not site.networks["guest"].web_page
+    assert passes(site, HOME, modem, version, dport=443)
+    for source in (GUEST, DEVICES):
+        assert not passes(site, source, modem, version, dport=443)
+        assert passes(site, source, INTERNET, version, dport=443)
+    assert passes(site, GUEST, modem, version, state="established")  # it was open before the rules changed
+
+
 def test_nothing_is_open_between_networks_by_default(raw):
     del raw["exceptions"], raw["networks"]["home"]["can_reach"]
     site = load(raw)

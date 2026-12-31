@@ -2,7 +2,9 @@
 
 import contextlib
 import json
+import os
 import random
+import re
 import subprocess
 import sys
 import threading
@@ -13,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from routemox import accounts, live, release, settings, timeline
+from routemox.generate import services
 from routemox.history import Entry
 from routemox.timeline import Log, Recorder, Timeline, everything
 
@@ -596,6 +599,30 @@ def test_a_stop_and_what_the_next_start_says_about_it(a, orderly):
     a.seconds(5, {})
     assert a.kinds("router") == ["started", *(["stopped"] if orderly else []), "started"]
     assert a.events("router")[-1]["sudden"] is not orderly
+
+
+@pytest.mark.parametrize("age, sudden", [(0, False), (60, True), (-9000, False)])
+def test_a_note_about_the_last_stop_counts_when_nobody_wrote_it_down_in_time(a, age, sudden):
+    a.seconds(5, {})
+    note = a.folder / "kept" / Path(services.ORDERLY).name  # of the unit that stops with the container
+    note.touch()
+    os.utime(note, (time.time() - age,) * 2)  # an older one is about an earlier stop
+    a.boot()
+    a.seconds(5, {})
+    assert a.events("router")[-1]["sudden"] is sudden
+    a.boot()
+    a.seconds(5, {})
+    assert a.events("router")[-1]["sudden"] is True  # the note counted once
+
+
+def test_the_unit_that_stops_with_the_container_leaves_the_note(tmp_path):
+    stop = re.search(r"^ExecStop=/bin/sh -c '(.*)'$", services.WHEN_IT_STOPS, re.M)[1].replace("$$", "$")
+    note = tmp_path / "note"
+    for state in ("running", "stopping"):
+        assert not note.exists()
+        script = f"systemctl() {{ echo {state}; }}; flock() {{ :; }}; {stop.replace(services.ORDERLY, str(note))}"
+        assert subprocess.run(["sh", "-c", script], check=False).returncode == 0  # noqa: S603, S607
+    assert note.exists()
 
 
 @pytest.mark.parametrize("why", [None, "update"])

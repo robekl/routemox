@@ -28,7 +28,7 @@ def files(settings, router):
         "/etc/apt/apt.conf.d/90routemox": UPDATES,
         "/etc/systemd/system/apt-daily-upgrade.timer.d/routemox.conf": updates(router),
         "/etc/systemd/system/apt-daily-upgrade.service.d/routemox.conf": UPDATE_ONLY_IF_SAFE,
-        "/etc/systemd/system/unattended-upgrades.service.d/routemox.conf": UPDATE_ENDS_FIRST,
+        "/etc/systemd/system/unattended-upgrades.service.d/routemox.conf": WHEN_IT_STOPS,
     }
     if settings.pair:
         result["/etc/ssh/sshd_config.d/routemox.conf"] = SSHD
@@ -425,14 +425,18 @@ UPDATES = HEADER.replace("#", "//", 1) + lines(
 # that program. An update holds the lock while it runs.
 # Only when the whole container stops: version 2.14 of the package restarts this service while it is being installed.
 # Then the update would wait for this, and this for the update (tried).
+# Before that, it leaves a note for the timeline. The watch service writes the stop down too, but it has only a second,
+# and systemd can be too busy then to say that the container is stopping (seen in the lab).
 UPDATE_LOCK, UPDATE_PID = "/run/unattended-upgrades.lock", "/run/unattended-upgrades.pid"
-UPDATE_ENDS_FIRST = HEADER + lines(
+ORDERLY = "/var/lib/routemox/orderly"
+WHEN_IT_STOPS = HEADER + lines(
     "[Service]",
     "Type=oneshot",
     "RemainAfterExit=yes",
     "ExecStart=",
     "ExecStart=/bin/true",
     'ExecStop=/bin/sh -c \'[ "$$(systemctl is-system-running)" = stopping ] || exit 0; '
+    f"touch {ORDERLY}; "
     f"flock --fcntl --nonblock {UPDATE_LOCK} true "
     f"|| {{ kill $$(cat {UPDATE_PID}); flock --fcntl {UPDATE_LOCK} true; }}'",
 )

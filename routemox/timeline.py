@@ -23,11 +23,13 @@ from pathlib import Path
 
 from routemox import accounts, attackers, blocked, codes, release
 from routemox.event_text import text
+from routemox.generate.services import ORDERLY
 from routemox.handover import ACTIVE, FRESH_SECONDS
 from routemox.history import tidy
 from routemox.leases import devices
 from routemox.machine import read_json, write
 
+NOTE_SECONDS = 3
 ACCOUNT_CHANGES = ("account-new", "account-gone", "account-password", "second-on", "second-off")
 GROUPS = {
     "failover": ("active",),
@@ -259,7 +261,9 @@ class Timeline:
                 last = next(
                     (e["kind"] for e in reversed(self.mine.events) if e["kind"] in ("started", "stopped")), None
                 )
-                details = {"off": max(0, round(now - alive.stat().st_mtime)), "sudden": last == "started"}
+                ran = alive.stat().st_mtime
+                noted = self.noted(ran)
+                details = {"off": max(0, round(now - ran)), "sudden": last == "started" and not noted}
             found = [(now, "started", details)]
         self.state.setdefault("began", now)
         if not 0 <= now - self.alive_at < ALIVE_SECONDS:
@@ -267,6 +271,18 @@ class Timeline:
             alive.parent.mkdir(parents=True, exist_ok=True)
             alive.touch()
         return found
+
+    def noted(self, ran):
+        """Did it stop in an orderly way after it last ran, although nobody had the time to write that down here? An
+        older note is about an earlier stop. `stop` may come a moment after the note. It counts once: left there, one
+        from a clock that was ahead would hide later stops."""
+        note = self.kept / Path(ORDERLY).name
+        try:
+            at = note.stat().st_mtime
+            note.unlink()
+        except OSError:
+            return False
+        return at >= ran - NOTE_SECONDS
 
     def stop(self, now, why=None):
         """The container is being shut down or restarted."""

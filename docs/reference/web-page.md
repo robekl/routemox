@@ -124,7 +124,7 @@ prints it in the container.
 | Failover | 8 seconds after a router became active, with the reason, and only if it is still active then |
 | Outage of internet access | From 10 seconds on. It ends once internet access has worked for 30 seconds |
 | Fault of a service | From 15 seconds on. It ends once the fault has stayed away for 60 seconds |
-| Start and stop of a router | At once. If a shutdown was not written down, the next start says that the router had stopped without warning |
+| Start and stop of a router | At once. If the router lost its power or was stopped at once, the next start says that it had stopped without warning |
 | Device | Within about 30 seconds after it gets an address. That it left shows up to one lease time (`lease_minutes`) later |
 | Device that tried to reach a known attacker | Within about 30 seconds, at most once a day for each device |
 | Device blocked or allowed again | At once, with the account that did it. The end of a pause is not written down |

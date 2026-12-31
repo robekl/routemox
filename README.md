@@ -127,6 +127,7 @@ computer of its own.
   Cloudflare Tunnel for services that others may reach.
 - **DNS:** stronger blocklists for each network, a query log, any DNS over TLS server, and other servers for chosen domains.
 - **Monitoring:** a firewall log, a read-only API, and Home Assistant.
+- **Web page:** signing in with a passkey.
 
 ## What it looks like
 

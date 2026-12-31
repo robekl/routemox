@@ -69,6 +69,8 @@ Off after install. Each person can turn it on for their own account, on the page
 - **Turning it off** takes the password and a code. A new password does not turn it off.
 - **If somebody lost the app and the recovery codes,** an admin can turn it off for them on the page. On the active router,
   `routemox account NAME --no-code` does the same.
+- **Passkeys** will be supported in a future version. A passkey belongs to a domain name, not to an IP address (W3C Web Authentication), so
+  you will need to open the page by its name to use one.
 
 What it does not cover:
 
@@ -77,7 +79,6 @@ What it does not cover:
 - **Root can read the secret,** in `secrets/accounts.json` on both routers, because the router has to calculate the same codes. So it is
   also in Proxmox's backups of the containers.
 - **One code could sign in once on each router's page** within about 90 seconds, for somebody who also knows the password.
-- **There are no passkeys:** a passkey belongs to one domain name (W3C Web Authentication), and this page has several names and addresses.
 
 ### When the page asks for the password again
 

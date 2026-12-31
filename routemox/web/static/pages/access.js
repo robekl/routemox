@@ -50,6 +50,7 @@ function ownPassword() {
     h("div", { class: "buttons" }, go));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    said.textContent = "";
     const answer = await whileOff(go, () => request("own-password", { old: old.value, new: fresh.value }));
     if (!answer) return;
     said.className = answer.refused ? "problem" : "";

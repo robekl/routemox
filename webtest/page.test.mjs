@@ -31,6 +31,30 @@ test("a problem with a field is shown next to it", () => {
   assert.equal(f.querySelector(".problem").hidden, false);
 });
 
+test("a new try takes away what was wrong with the last one", async () => {
+  const f = form(field("Name", input(""), { where: "a.name" })), shown = () => [lines(f), f.querySelector(".problem").hidden];
+  const opened = { settings: {}, version: "1" }, seen = [];
+  document.body.append(f);
+  answers.change = { problems: [{ where: "a.name", code: "missing" }, { where: "b", code: "missing" }] };
+  await change(opened, "Label", f);
+  seen.push(shown());
+  answers.change = () => { seen.push(shown()); return { ok: 1 }; };
+  await change(opened, "Label", f);
+  seen.push(shown());
+  f.remove();
+  assert.deepEqual(seen, [[1, false], [0, true], [0, true]]);
+});
+
+test("a new try in a dialog does the same", async () => {
+  const seen = [];
+  dialog("Add", [], async (form) => { seen.push(lines(form)); form.querySelector(".problems").replaceChildren(h("p", {}, "x")); return false; });
+  const box = document.querySelectorAll("dialog").at(-1);
+  for (let i = 0; i < 2; i += 1) { box.querySelector("form").dispatchEvent(new Event("submit", { cancelable: true })); await settle(); }
+  seen.push(lines(box.querySelector("form")));
+  box.close();
+  assert.deepEqual(seen, [0, 0, 1]);
+});
+
 test("a problem in a closed section opens it", () => {
   const section = advanced(field("Size", input(""), { where: "a.size" })), f = form(section, field("Name", input(""), { where: "a.name" }));
   showProblems(f, [{ where: "a.name", text: "x" }]);
@@ -414,11 +438,15 @@ test("a password is changed once, however often someone clicks", async () => {
   await access(place, { account: { name: "me", role: "viewer" } });
   const form = [...place.querySelectorAll("form")].find((f) => f.querySelectorAll("input").filter((i) => i.attributes.type === "password").length === 2), go = form.querySelectorAll("button").at(-1);
   let during = null;
-  answers["own-password"] = () => { during = go.disabled; return { refused: [{ code: "not-your-password", text: "x", final: true }] }; };
+  const said = () => form.querySelector("[role='alert']").textContent, told = [];
+  answers["own-password"] = () => { during = go.disabled; told.push(said()); return { refused: [{ code: "not-your-password", text: "x", final: true }] }; };
   assert.equal(Boolean(go.disabled), false);
   form.dispatchEvent(new Event("submit", { cancelable: true }));
   await settle();
   assert.deepEqual([during, go.disabled], [true, false]); // a browser sends no form whose button is off
+  form.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  assert.deepEqual([...told, said()], ["", "", "x"]); // the second try begins without the message of the first
   place.remove();
 });
 
@@ -668,8 +696,9 @@ test("the whole page", async (t) => {
     code.value = " 123 456 ";
     await enter({ refused: [{ code: "wrong-code", text: "no" }] });
     assert.deepEqual([second.hidden, given().code, code.value, form.querySelectorAll(".problem").at(-1).textContent], [false, "123 456", "", "no"]);
-    await enter({ refused: [{ code: "wrong-password", text: "no" }] }); // another name was typed
-    assert.equal(second.hidden, true);
+    let during = null; // what is said while the next try runs
+    await enter(() => { during = form.querySelectorAll(".problem").at(-1).textContent; return { refused: [{ code: "wrong-password", text: "no" }] }; }); // another name was typed
+    assert.deepEqual([second.hidden, during], [true, ""]);
     await enter({ ok: { name: "admin" } });
     assert.equal("code" in given(), false);
   }
@@ -680,11 +709,16 @@ test("the whole page", async (t) => {
   document.querySelector("form.signin").dispatchEvent(new Event("submit"));
   await settle();
   const chosen = document.querySelector("form.signin"), save = chosen.querySelectorAll("button").at(-1), off = [];
-  answers["own-password"] = () => { off.push(save.disabled); return { ok: null }; };
+  const why = () => chosen.querySelectorAll(".problem").at(-1).textContent;
+  answers["own-password"] = { refused: [{ code: "too-long", text: "no" }] };
+  chosen.dispatchEvent(new Event("submit", { cancelable: true }));
+  await settle();
+  assert.equal(why(), "no");
+  answers["own-password"] = () => { off.push(save.disabled, why()); return { ok: null }; };
   chosen.dispatchEvent(new Event("submit", { cancelable: true }));
   answers.state = state("3");
   await settle();
-  assert.deepEqual([...off, save.disabled], [true, false]);
+  assert.deepEqual([...off, save.disabled], [true, "", false]);
 
   // the session ends while a dialog is open
   dialog("Add", [], async () => change({ settings: {}, version: "3" }, ""));

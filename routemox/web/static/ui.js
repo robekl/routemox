@@ -107,6 +107,7 @@ export function dialog(title, parts, save, { action = "Save", danger = false, ke
   const box = h("dialog", { "aria-label": title, "data-keep": keep, onclose: () => box.remove() }, form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    problems.replaceChildren(); // what was wrong with the last try says nothing about this one
     if (await whileOff(go, () => save(form))) box.close();
   });
   document.body.append(box);

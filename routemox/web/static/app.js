@@ -36,6 +36,7 @@ function signIn(message = "") {
     location.protocol === "http:" && h("p", { class: "quiet" }, "This connection is not private: others on your network could read the password."));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    said.textContent = "";
     const answer = await request("sign-in", { name: name.value.trim(), password: password.value, ...(!second.hidden && { code: code.value.trim() }) });
     if (answer.ok) { begin(); return; }
     const why = answer.refused[0].code, first = why === "code-needed" && second.hidden;
@@ -59,6 +60,7 @@ function ownPassword() {
     h("div", { class: "buttons" }, go));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    said.textContent = "";
     if (fresh.value !== again.value) { said.textContent = "The two new passwords differ."; return; }
     const answer = await whileOff(go, () => request("own-password", { old: old.value, new: fresh.value }));
     if (!answer) return;

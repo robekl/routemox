@@ -93,6 +93,7 @@ export function showProblems(form, lines) {
 // router says about it, or true.
 export async function act(action, wanted, form) {
   const given = { ...wanted };
+  if (form) showProblems(form, []); // what was wrong with the last try says nothing about this one
   let answer = await proven(action, given);
   if (answer?.refused?.length && answer.refused.every((r) => !r.final)) {
     if (!(await ask("Do it anyway?", answer.refused.map((r) => r.text), "Do it anyway", true))) return false;

@@ -1,0 +1,78 @@
+import { show } from "../chart.js";
+import { advanced } from "../advanced.js";
+import { FACTS } from "../facts.js";
+import { SPANS, graph } from "../graph.js";
+import { call } from "../server.js";
+import { atSecond, check, field, h, input, select, table } from "../ui.js";
+import { attackers } from "./attackers.js";
+import { card, open } from "./list.js";
+
+// The last word is the name of the value in a point, see metrics.py.
+const GRAPHS = [["down", "Download", "rate", "down"], ["up", "Upload", "rate", "up"], ["delay", "Delay", "delay", "delay"], ["loss", "Loss", "loss", "loss"]];
+// Only while the router shapes traffic.
+const SHAPING = [["delay", "Queue delay, download", "delay", "down-wait"], ["delay", "Queue delay, upload", "delay", "up-wait"], ["loss", "Dropped packets, download", "drops", "down-drops"], ["loss", "Dropped packets, upload", "drops", "up-drops"]];
+const valueOf = (point, [, , , name]) => point[1 + FACTS.traffic.indexOf(name)];
+const LINES = { conservative: "Not sure", docsis: "Cable modem", ethernet: "Fiber or Ethernet" };
+const [largest, smallest] = FACTS.ipv6_blocks, BLOCKS = Array.from({ length: (smallest - largest) / 4 + 1 }, (_, i) => largest + 4 * i); // providers give these sizes
+const mbit = (kbit) => (kbit ? String(kbit / 1000) : "");
+
+function kbit(control) {
+  const n = Math.round(Number(control.value.replace(",", ".")) * 1000);
+  return Number.isFinite(n) ? n : control.value; // the router says what is wrong with it
+}
+
+export async function internet(place, state) {
+  const opened = await open(), [[name, wan]] = Object.entries(opened.settings.connections), { shaping } = wan, at = `connections.${name}`;
+  const shown = shaping.enabled ? [...GRAPHS, ...SHAPING] : GRAPHS, limits = shaping.enabled ? { down: shaping.download_kbit, up: shaping.upload_kbit } : {};
+  const graphs = shown.map((g) => graph(g, limits[g[3]])), numbers = h("div", {}), admin = state.account.role === "admin";
+  const span = select(Object.entries(SPANS).map(([k, [label]]) => [k, label]), "fine");
+  let data = { fine: [], coarse: [] }, timer = 0, gone = false;
+  const draw = () => {
+    const points = data[span.value];
+    graphs.forEach((g, i) => g.set(points.map((p) => [p[0], valueOf(p, shown[i])]), span.value));
+    if (all.open) numbers.replaceChildren(table("Measurements", ["Time", ...shown.map((g) => g[1])], [...points].reverse().map((p) => [atSecond(p[0] * 1000), ...shown.map((g) => show(g[2], valueOf(p, g)))]), "No data yet."));
+  };
+  const all = h("details", { class: "more", ontoggle: draw }, h("summary", {}, "Show as a table"), numbers);
+  const load = async () => {
+    try { data = (await call("traffic")).ok ?? data; } catch { /* the bar on top says so */ }
+    if (gone) return;
+    draw();
+    timer = setTimeout(load, 6000);
+  };
+  span.addEventListener("change", draw);
+  const on = check(shaping.enabled), down = input(mbit(shaping.download_kbit), { inputmode: "decimal" }), up = input(mbit(shaping.upload_kbit), { inputmode: "decimal" });
+  const kind = select(FACTS.line_types.map((t) => [t, LINES[t] ?? t]), shaping.line);
+  // the size in the file may be another one, written by hand
+  const v6 = check(wan.ipv6.enabled), size = select([...new Set([...BLOCKS, wan.ipv6.ask_for_prefix])].sort((a, b) => a - b).map((b) => [b, `/${b}${b === smallest ? " (one network only)" : ""}`]), wan.ipv6.ask_for_prefix);
+  const ping = check(wan.answer_ping), sources = check(wan.drop_private_sources), mac = input(wan.mac, { class: "mono" });
+  const way = select([["dhcp", "DHCP (usual)"], ["fixed", "Static address"]], wan.address ? "fixed" : "dhcp");
+  const address = input(wan.address, { class: "mono", placeholder: "203.0.113.5/29" }), gateway = input(wan.gateway, { class: "mono", placeholder: "203.0.113.1" });
+  const fixed = h("div", { class: "side" }, field("Address with prefix length", address, { where: `${at}.address`, help: "In CIDR notation, such as 203.0.113.5/29." }), field("Gateway", gateway, { where: `${at}.gateway` }));
+  const choose = () => { fixed.hidden = way.value !== "fixed"; };
+  way.addEventListener("input", choose);
+  choose();
+  place.replaceChildren(...[h("div", { class: "head" }, h("h2", {}, "Traffic and quality"), h("label", {}, h("span", { class: "unseen" }, "Time shown"), span)),
+    h("div", { class: "side pairs" }, graphs.slice(0, GRAPHS.length).map((g) => g.root)),
+    shaping.enabled && [h("h2", {}, "Queues of traffic shaping"), h("p", { class: "quiet" }, "Queue delay is how long packets wait in this router. During large transfers without traffic shaping, they would wait longer: uploads in the modem, downloads at your provider. A dropped packet tells its sender to slow down, which is normal during large transfers."),
+      h("div", { class: "side pairs", "data-shaping": true }, graphs.slice(GRAPHS.length).map((g) => g.root))], all,
+    card(opened, admin, "Traffic shaping", "Traffic shaping", [
+      field("Keep the connection responsive under load", on, { where: `${at}.shaping.enabled`, help: "Holds back large transfers a little, so that calls, games and pages do not wait behind them. Every device gets a fair share." }),
+      field("Download, Mbit/s", down, { where: `${at}.shaping.download_kbit`, help: "About 90 to 95 percent of what a speed test shows when nothing else is running." }),
+      field("Upload, Mbit/s", up, { where: `${at}.shaping.upload_kbit` }),
+      advanced(field("Kind of line", kind, { where: `${at}.shaping.line`, help: "Lines add different amounts of data around each packet. “Not sure” is always safe and costs a little speed." })),
+    ], (s) => { s.connections[name].shaping = { enabled: on.checked, ...(down.value && { download_kbit: kbit(down) }), ...(up.value && { upload_kbit: kbit(up) }), line: kind.value }; }),
+    card(opened, admin, "Connection", "Internet connection", [
+      h("p", { class: "quiet" }, "Changes here interrupt internet access for a few seconds."),
+      field("Public IPv4 address", way, { help: "Choose “Static address” only if your provider assigned you one." }), fixed,
+      field("Use IPv6", v6, { where: `${at}.ipv6.enabled` }),
+      advanced(field("IPv6 prefix length to request", size, { where: `${at}.ipv6.ask_for_prefix`, help: "Each network needs a /64 of the delegated prefix. If your provider delegates less, only the first networks get IPv6." }),
+      field("Answer ping from the internet", ping, { where: `${at}.answer_ping`, help: "Useful for monitoring from outside. Without it, the router does not react to strangers at all." }),
+      field("Drop private source addresses", sources, { where: `${at}.drop_private_sources`, help: "Drops new packets from the internet with a private or reserved source address, which are forged or misrouted. Turn it off if your provider needs to reach the router from private addresses, or if devices behind the provider’s own box use your port forwards." }),
+      field("WAN MAC address", mac, { where: `${at}.mac`, help: "Both routers use it, so your provider sees one device. Many cable modems must be restarted after it changes." })),
+    ], (s) => {
+      const { address: _, gateway: __, ...rest } = s.connections[name], own = way.value === "fixed" ? { address: address.value.trim(), gateway: gateway.value.trim() } : {};
+      s.connections[name] = { ...rest, ...own, mac: mac.value.trim(), ipv6: { ...rest.ipv6, enabled: v6.checked, ask_for_prefix: Number(size.value) }, answer_ping: ping.checked, drop_private_sources: sources.checked };
+    }), attackers(opened, admin)].flat(9).filter(Boolean));
+  await load();
+  return () => { gone = true; clearTimeout(timer); graphs.forEach((g) => g.stop()); };
+}

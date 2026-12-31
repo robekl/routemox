@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installs Routemox. Run it as root on a Proxmox host; see --help.
+here=$(cd "$(dirname "$0")" && pwd)
+# -P: otherwise a routemox folder in the current directory would be used instead of this one (Python, "-P")
+PYTHONPATH=$here exec python3 -P -B -m routemox.installer "$@"

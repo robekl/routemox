@@ -1,0 +1,11 @@
+[
+  {"third_octet": 30, "size": 24, "pool": null, "first": "10.10.30.10", "last": "10.10.30.99"},
+  {"third_octet": 30, "size": 24, "pool": "standard", "first": "10.10.30.10", "last": "10.10.30.99"},
+  {"third_octet": 30, "size": 24, "pool": "large", "first": "10.10.30.10", "last": "10.10.30.253"},
+  {"third_octet": 30, "size": 24, "pool": "whole", "first": "10.10.30.10", "last": "10.10.30.253"},
+  {"third_octet": 60, "size": 22, "pool": null, "first": "10.10.60.10", "last": "10.10.60.99"},
+  {"third_octet": 60, "size": 22, "pool": "large", "first": "10.10.60.10", "last": "10.10.60.253"},
+  {"third_octet": 60, "size": 22, "pool": "whole", "first": "10.10.60.10", "last": "10.10.63.253"},
+  {"third_octet": 60, "size": 22, "pool": "upper", "first": "10.10.61.1", "last": "10.10.63.253"},
+  {"third_octet": 60, "size": 23, "pool": "upper", "first": "10.10.61.1", "last": "10.10.61.253"}
+]

@@ -1,0 +1,36 @@
+connections:
+  main:
+    mac: "02:00:00:00:00:01"
+    shaping: {enabled: true, upload_kbit: 20000, download_kbit: 500000}
+inside_addresses: 10.10.0.0/16
+ipv6_local_prefix: "fd12:3456:789a::/48"
+networks:
+  home: {vlan: untagged, third_octet: 10, ipv6_subnet: 0, can_reach: [devices], web_page: true, email: true, ssh: true}
+  devices: {vlan: 20, third_octet: 20, size: 22, ipv6_subnet: 1, email: true}
+  guest: {vlan: 300, third_octet: 30}
+  cameras: {vlan: 40, third_octet: 40, internet: false}
+reservations:
+  - {name: server, mac: "02:00:00:00:00:50", address: 10.10.10.50, ipv6_suffix: "::50"}
+  - {name: printer, mac: "02:00:00:00:00:51", address: 10.10.10.51}
+  - {name: console, mac: "02:00:00:00:00:52", address: 10.10.21.52}
+exceptions:
+  - {name: guest printing, from: guest, to: printer, ports: [tcp/631, tcp/9100-9102]}
+  - {name: devices to server, from: devices, to: server, ports: [tcp/443]}
+port_forwards:
+  - {name: web server, port: 443, to: server, to_port: 8443, ipv6: true}
+  - {name: old game, protocol: udp, port: 7777, to: printer, enabled: false}
+port_mapping: {enabled: true, devices: [console]}
+dns:
+  upstream: [cloudflare, quad9]
+  names:
+    - {name: nas, address: 10.10.10.200}
+    - {name: "*.home.example.com", address: 10.10.10.50}
+    - {name: "*.home.example.com", address: "fd12:3456:789a::50"}
+    - {name: vault.home.example.com, address: 10.10.10.51}
+    - {name: www.example.com, address: 10.10.10.50}
+  private_domains: [lab.example.com]
+email: {enabled: true, provider: "smtp.example.com:587"}
+ssh:
+  enabled: true
+  keys:
+    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF7sDcQZqoM3v3JfAm/anHjByxxkLur/nW4REvN3g+lC laptop"

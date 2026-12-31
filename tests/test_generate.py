@@ -1,0 +1,749 @@
+import configparser
+import ipaddress
+import json
+import os
+import re
+import shlex
+import signal
+import subprocess
+
+import pytest
+from conftest import SITE, load
+
+from routemox import __main__, attackers, generate, ondemand, settings
+from routemox.__main__ import COMMANDS
+from routemox.generate import dns, failover, firewall, services
+
+
+class Unit(configparser.RawConfigParser):
+    """A systemd file as {section: {key: [values]}}."""
+
+    def __init__(self, text):
+        self.data = {}
+        section = None
+        for line in text.splitlines():
+            if line.startswith("["):
+                section = self.data.setdefault(line.strip("[]"), {})
+            elif "=" in line and not line.startswith("#"):
+                key, _, value = line.partition("=")
+                section.setdefault(key, []).append(value)
+
+    def __getitem__(self, section):
+        return self.data[section]
+
+
+@pytest.fixture(params=["a", "b"])
+def router(request):
+    return request.param
+
+
+@pytest.fixture
+def files(site, router):
+    return generate.files(site, router)
+
+
+def network(files, name):
+    return Unit(files[f"/etc/systemd/network/{name}.network"])
+
+
+def test_the_internet_side_waits_until_the_router_is_active(files):
+    unit = network(files, "10-wan")
+    assert unit["Link"]["ActivationPolicy"] == ["manual"]
+    assert unit["Link"]["MACAddress"] == ["02:00:00:00:00:01"]
+    assert unit["DHCPv4"]["SendRelease"] == unit["DHCPv6"]["SendRelease"] == ["no"]
+
+
+@pytest.mark.parametrize("ipv6", [True, False])
+def test_a_fixed_internet_address_is_not_asked_for(raw, router, ipv6):
+    raw["connections"]["main"] |= {"address": "203.0.113.5/29", "gateway": "203.0.113.1", "ipv6": {"enabled": ipv6}}
+    if not ipv6:
+        del raw["port_forwards"][0]["ipv6"]
+    files = generate.files(load(raw), router)
+    unit = network(files, "10-wan")
+    assert unit["Network"]["Address"] == ["203.0.113.5/29"]
+    assert unit["Network"]["DHCP"] == ["ipv6" if ipv6 else "no"]
+    assert unit["Route"] == {"Gateway": ["203.0.113.1"], "Metric": ["100"]}
+    assert "DHCPv4" not in unit.data
+    assert unit["Link"]["ActivationPolicy"] == ["manual"]
+
+
+def test_both_routers_ask_the_provider_in_exactly_the_same_way(site):
+    path = "/etc/systemd/network/10-wan.network"
+    assert generate.files(site, "a")[path] == generate.files(site, "b")[path]
+
+
+def test_router_addresses(files, router):
+    last = {"a": 2, "b": 3}[router]
+    assert network(files, "20-untagged")["Network"]["Address"] == [
+        f"10.10.10.{last}/24",
+        f"fd12:3456:789a:a::{last}/64",
+        f"fe80::{last}/64",
+    ]
+    assert network(files, "20-vlan20")["Network"]["Address"][0] == f"10.10.20.{last}/22"
+    assert network(files, "20-vlan300")["Network"]["Address"] == [f"10.10.30.{last}/24"]
+
+
+def test_vlans_sit_on_the_inside_card(files):
+    assert network(files, "10-inside")["Network"]["VLAN"] == ["vlan20", "vlan300", "vlan40"]
+    for vlan in ("20", "300", "40"):
+        assert Unit(files[f"/etc/systemd/network/10-vlan{vlan}.netdev"])["VLAN"]["Id"] == [vlan]
+
+
+def test_each_network_takes_its_own_part_of_the_providers_block(files):
+    assert network(files, "20-untagged")["DHCPPrefixDelegation"]["SubnetId"] == ["0x0"]
+    assert network(files, "20-vlan20")["DHCPPrefixDelegation"]["SubnetId"] == ["0x1"]
+    assert "DHCPPrefixDelegation" not in network(files, "20-vlan300").data
+
+
+def test_the_idle_router_goes_out_through_one_network_with_internet(raw, router):
+    raw["networks"]["home"]["internet"] = False
+    files = generate.files(load(raw), router)
+    ways = [p for p, t in files.items() if p.endswith(".network") and "Route" in Unit(t).data]
+    assert ways == ["/etc/systemd/network/20-vlan20.network"]
+
+
+def test_nothing_listens_on_the_card_that_carries_every_vlan(raw, router):
+    """The DHCP server there would see requests from every network."""
+    for vlan in ("untagged", 10):
+        raw["networks"]["home"]["vlan"] = vlan
+        site = load(raw)
+        files = generate.files(site, router)
+        assert "inside" not in {i for n in site.networks.values() for i in n.interfaces}
+        assert "inside" not in json.loads(files["/etc/kea/kea-dhcp4.conf"])["Dhcp4"]["interfaces-config"]["interfaces"]
+        unit = network(files, "10-inside")["Network"]
+        # at most one that is only valid on the cable, for VRRP
+        assert all(ipaddress.ip_interface(a).is_link_local for a in unit.get("Address", []))
+        carried = [*unit["VLAN"], *unit.get("MACVLAN", [])]
+        assert sorted(carried) == sorted(n.interface for n in site.networks.values())
+
+
+# ---- shaping
+
+
+def test_shaping(files, raw, router):
+    commands = [c.split() for c in files["/etc/routemox/shaping.tc"].splitlines() if not c.startswith("#")]
+    speed = {c[3]: c[c.index("bandwidth") + 1] for c in commands if "cake" in c}
+    assert speed == {"wan": "20000kbit", "ifb4wan": "500000kbit"}
+    raw["connections"]["main"]["shaping"]["enabled"] = False
+    off = generate.files(load(raw), router)
+    assert all(line.startswith("#") for line in off["/etc/routemox/shaping.tc"].splitlines())
+    assert not any("ifb" in p for p in off)
+
+
+# ---- keepalived
+
+
+def blocks(text, kind):
+    found = {}
+    for m in re.finditer(rf"^{kind} (\w+) \{{\n(.*?)^\}}", text, re.S | re.M):
+        body = m[2]
+        found[m[1]] = {
+            "addresses": re.search(r"virtual_ipaddress \{(.*?)\}", body, re.S)[1].split()
+            if "virtual_ip" in body
+            else [],
+            **dict(line.split(maxsplit=1) for line in map(str.strip, body.splitlines()) if len(line.split()) == 2),
+            "words": body.split(),
+        }
+    return found
+
+
+def test_failover_moves_every_gateway_together(files, site):
+    text = files["/etc/keepalived/keepalived.conf"]
+    instances = blocks(text, "vrrp_instance")
+    group = blocks(text, "vrrp_sync_group")["ROUTER"]["words"]
+    assert len(instances) == len(site.networks) + len(site.ipv6_networks)
+    assert all(name in group for name in instances)
+    shared = {a for i in instances.values() for a in i["addresses"]}
+    assert {f"{n.gateway}/{n.subnet.prefixlen}" for n in site.networks.values()} <= shared
+
+
+def test_neither_router_takes_over_while_the_other_is_active(files):
+    for i in blocks(files["/etc/keepalived/keepalived.conf"], "vrrp_instance").values():
+        assert i["state"] == "BACKUP"
+        assert "nopreempt" in i["words"]
+
+
+def test_two_active_routers_agree_on_which_one_stays(site):
+    """With equal priorities each address family decides by address, and both could give up."""
+    found = {}
+    for router in site.routers:
+        text = generate.files(site, router)["/etc/keepalived/keepalived.conf"]
+        found[router] = {int(i["priority"]) for i in blocks(text, "vrrp_instance").values()}
+    (a,), (b,) = found["a"], found["b"]
+    # one that nobody inside answers gives way, whichever it is
+    assert b < a < 254
+    assert a + 10 * failover.ALONE < b
+    assert a + 10 * failover.ASIDE < -153
+
+
+def test_an_update_waits_for_a_healthy_partner(files):
+    path = "/etc/systemd/system/apt-daily-upgrade.service.d/routemox.conf"
+    assert "ExecCondition" in Unit(files[path])["Service"].keys()
+
+
+def test_an_update_of_the_firewall_program_leaves_the_rules_in_place(files):
+    """An empty value takes away Debian's command (systemd.service(5))."""
+    found = Unit(files["/etc/systemd/system/nftables.service.d/routemox.conf"])
+    assert found["Service"]["ExecStop"] == [""]
+
+
+def test_a_router_speaks_from_the_address_the_other_ones_firewall_expects(site):
+    for router in site.routers:
+        text = generate.files(site, router)["/etc/keepalived/keepalived.conf"]
+        sources = {i["mcast_src_ip"] for i in blocks(text, "vrrp_instance").values()}
+        rules = firewall.table(site, settings.other(router))
+        assert len(sources) == len(site.networks) + 1
+        accepted = [line for line in rules.splitlines() if "l4proto 112" in line]
+        assert all(any(f"saddr {s} " in line for line in accepted) for s in sources)
+
+
+def test_keepalived_finds_its_ipv6_address_on_the_card_it_sends_from(files):
+    """It sends from the card below a macvlan, and cannot if the address is not there (measured)."""
+    netdevs = {p: Unit(t) for p, t in files.items() if p.endswith(".netdev")}
+    macvlans = {u["NetDev"]["Name"][0] for u in netdevs.values() if u["NetDev"]["Kind"] == ["macvlan"]}
+    for i in blocks(files["/etc/keepalived/keepalived.conf"], "vrrp_instance").values():
+        if ":" in i["mcast_src_ip"]:
+            assert i["interface"] not in macvlans
+            name = next(p for p, t in files.items() if p.endswith(".network") and f"Name={i['interface']}\n" in t)
+            assert f"{i['mcast_src_ip']}/64" in Unit(files[name])["Network"]["Address"]
+
+
+def test_the_shared_link_local_address_comes_first(files):
+    instances = blocks(files["/etc/keepalived/keepalived.conf"], "vrrp_instance")
+    v6 = [i["addresses"] for i in instances.values() if any(":" in a for a in i["addresses"])]
+    assert len(v6) == 2
+    assert all(ipaddress.ip_interface(a[0]).is_link_local for a in v6)
+
+
+def test_virtual_router_numbers_and_interface_names(files):
+    instances = blocks(files["/etc/keepalived/keepalived.conf"], "vrrp_instance").values()
+    names = [i["use_vmac"] for i in instances]
+    assert len(set(names)) == len(names)
+    assert all(len(n) <= 15 for n in names)  # the kernel's limit
+    v4 = [i["virtual_router_id"] for i in instances if "." in i["addresses"][0]]
+    assert len(set(v4)) == len(v4)
+
+
+def test_connection_copies_go_to_the_partner(files, router):
+    words = files["/etc/conntrackd/conntrackd.conf"].split()
+    mine, partner = ("10.255.255.1", "10.255.255.2") if router == "a" else ("10.255.255.2", "10.255.255.1")
+    assert words[words.index("IPv4_Destination_Address") + 1] == partner
+    assert words[words.index("IPv4_address") + 1] == mine
+
+
+# ---- DHCP
+
+
+def test_dhcp(files, site, router):
+    kea = json.loads(files["/etc/kea/kea-dhcp4.conf"])["Dhcp4"]
+    ids = [s["id"] for s in kea["subnet4"]]
+    assert ids == [4095, 20, 300, 40]
+    for s, n in zip(kea["subnet4"], site.networks.values(), strict=True):
+        assert s["subnet"] == str(n.subnet)
+        assert {o["data"] for o in s["option-data"]} == {str(n.gateway)}
+        first, last = (ipaddress.ip_address(a) for a in s["pools"][0]["pool"].split(" - "))
+        assert n.router("b") < first < last < n.subnet.broadcast_address
+    reserved = {r["hostname"]: r["ip-address"] for s in kea["subnet4"] for r in s["reservations"]}
+    assert reserved == {"server": "10.10.10.50", "printer": "10.10.10.51", "console": "10.10.21.52"}
+
+
+def test_a_device_cannot_ask_for_an_address_of_another_network(files, site):
+    """With a class, Kea leaves out a subnet for a device that is not in this class, whatever the device asks for."""
+    kea = json.loads(files["/etc/kea/kea-dhcp4.conf"])["Dhcp4"]
+    cards = {c["name"]: re.fullmatch(r"pkt\.iface == '(\S+)'", c["test"])[1] for c in kea["client-classes"]}
+    assert sorted(cards.values()) == sorted(n.interface for n in site.networks.values())
+    for s in kea["subnet4"]:
+        assert [cards[c] for c in s["client-classes"]] == [s["interface"]]
+
+
+def test_reservations_by_client_id_and_without_an_address(raw):
+    raw["reservations"] += [
+        {"name": "tv", "client_id": "FF:01:02", "network": "guest"},
+        {"name": "phone", "mac": "02:00:00:00:00:77", "network": "guest"},
+        {"name": "box", "client_id": "01:02", "address": "10.10.10.78", "note": "not for the DHCP server"},
+    ]
+    site = settings.check(raw)
+    files = generate.files(site, "a")
+    kea = json.loads(files["/etc/kea/kea-dhcp4.conf"])["Dhcp4"]
+    assert kea["host-reservation-identifiers"] == ["hw-address", "client-id"]  # in this order, as in leases.owner
+    by = {n: s["reservations"] for n, s in zip(raw["networks"], kea["subnet4"], strict=True)}
+    assert by["guest"] == [
+        {"client-id": "ff:01:02", "hostname": "tv"},
+        {"hw-address": "02:00:00:00:00:77", "hostname": "phone"},
+    ]
+    assert by["home"][-1] == {"client-id": "01:02", "ip-address": "10.10.10.78", "hostname": "box"}
+    fixed = {name for name, _ in dns.records(site)}
+    assert "box" in fixed
+    assert not {"tv", "phone"} & fixed
+
+
+@pytest.mark.parametrize("minutes", [5, 60, 10080])
+def test_each_network_has_its_own_lease_time(raw, minutes):
+    raw["networks"]["guest"]["lease_minutes"] = minutes
+    kea = json.loads(generate.files(settings.check(raw), "a")["/etc/kea/kea-dhcp4.conf"])["Dhcp4"]
+    names = list(raw["networks"])
+    found = {name: s["valid-lifetime"] for name, s in zip(names, kea["subnet4"], strict=True)}
+    usual = settings.DEFAULTS["networks.*.lease_minutes"] * 60
+    assert found == {name: minutes * 60 if name == "guest" else usual for name in names}
+    # Kea keeps to it only if no other limits are given anywhere
+    assert not [k for s in (kea, *kea["subnet4"]) for k in s if k in ("min-valid-lifetime", "max-valid-lifetime")]
+
+
+def test_the_dhcp_servers_agree_on_everything_but_who_they_are(site):
+    both = [json.loads(generate.files(site, r)["/etc/kea/kea-dhcp4.conf"]) for r in ("a", "b")]
+    names = [
+        h["parameters"]["high-availability"][0].pop("this-server-name")
+        for kea in both
+        for h in kea["Dhcp4"]["hooks-libraries"]
+        if "high-availability" in h.get("parameters", {})
+    ]
+    assert len(set(names)) == 2
+    assert both[0] == both[1]
+
+
+# ---- DNS
+
+
+def test_names(site):
+    found = {}
+    for name, address in dns.records(site):
+        found.setdefault(name, set()).add(str(address))
+    assert found["server"] == {"10.10.10.50", "fd12:3456:789a:a::50"}
+    assert found["printer"] == {"10.10.10.51"}
+    assert found["nas"] == {"10.10.10.200"}
+    assert found["routemox"] == {"10.10.10.1", "fd12:3456:789a:a::1"}
+    assert found["routemox-b"] == {"10.10.10.3"}
+
+
+def test_a_large_network_has_every_reverse_zone(site):
+    assert {f"{i}.10.10.in-addr.arpa." for i in (20, 21, 22, 23)} <= set(dns.zones(site))
+
+
+def test_questions_leave_only_encrypted_and_to_a_checked_name(files):
+    text = files["/etc/unbound/unbound.conf.d/routemox.conf"]
+    assert re.search(r"^  forward-tls-upstream: yes$", text, re.M)
+    found = re.findall(r"^  forward-addr: (\S+)@(\d+)#(\S+)$", text, re.M)
+    assert len(found) == text.count("forward-addr:")
+    assert {port for _, port, _ in found} == {"853"}
+    assert {name for *_, name in found} == {"cloudflare-dns.com", "dns.quad9.net"}
+
+
+def test_dns_listens_only_inside(files, site):
+    text = files["/etc/unbound/unbound.conf.d/routemox.conf"]
+    inside = [n.subnet for n in site.networks.values()] + [n.local_ipv6 for n in site.ipv6_networks]
+    for address in re.findall(r"^  interface: (\S+)$", text, re.M):
+        ip = ipaddress.ip_address(address)
+        assert ip.is_loopback or any(ip.version == net.version and ip in net for net in inside)
+
+
+OWN = [("*.home.example.com", "10.10.10.50"), ("vault.home.example.com", "10.10.10.51")]
+OWN += [("www.example.com", "10.10.10.52"), ("*.home.example.com", "fd00::50"), ("a.b.home.arpa", "10.10.10.53")]
+
+
+@pytest.fixture
+def own(raw):
+    raw["dns"]["names"] = [{"name": n, "address": a} for n, a in OWN]
+    return settings.check(raw)
+
+
+@pytest.mark.parametrize(
+    ("name", "record"),
+    [
+        ("home.example.com", "*.home.example.com"),
+        ("a.b.home.example.com", "*.home.example.com"),
+        ("vault.home.example.com", "vault.home.example.com"),
+        ("x.vault.home.example.com", "vault.home.example.com"),  # it says that there is nothing below it
+        ("www.example.com", "www.example.com"),
+        ("x.www.example.com", None),
+        ("example.com", None),
+        ("nothome.example.com", None),
+    ],
+)
+def test_which_record_answers_for_a_name(own, name, record):
+    assert dns.decides(own, name) == record
+
+
+@pytest.mark.parametrize(
+    ("name", "way"),
+    [
+        ("home.example.com", "redirect"),
+        ("vault.home.example.com", "static"),
+        ("www.example.com", "transparent"),
+        ("a.b.home.arpa", "static"),  # nothing in the local domain is ever asked for upstream
+    ],
+)
+def test_what_is_below_an_own_name(own, name, way):
+    assert dns.way(own, name) == way
+
+
+def test_each_own_name_has_one_zone_and_all_its_addresses(own):
+    text = dns.names(own)
+    for name in {n.removeprefix("*.") for n, _ in OWN}:
+        found = re.findall(rf'local-data: "{re.escape(name)}\. A+ (\S+)"', text)
+        assert sorted(found) == sorted(a for n, a in OWN if n.removeprefix("*.") == name)
+    assert all("." not in name for name, _ in dns.records(own))
+    zones = re.findall(r'local-zone: "(\S+)"', text)
+    assert len(zones) == len(set(zones))
+    assert {f"{n.removeprefix('*.')}." for n, _ in OWN} <= set(zones)
+
+
+def test_the_local_domain_answers_for_its_names_and_not_a_record_above_it(raw):
+    raw |= {"domain": "home.example.com"}
+    raw["dns"]["names"] = [{"name": "*.example.com", "address": "10.10.10.9"}]
+    site = settings.check(raw)
+    assert dns.decides(site, "nas.home.example.com") is None
+    assert dns.decides(site, "nas.example.com") == "*.example.com"
+
+
+def test_a_full_name_in_the_local_domain_is_the_short_one(raw):
+    raw["dns"]["names"] = [{"name": "NAS.home.arpa", "address": "10.10.10.9"}]
+    assert settings.check(raw).dns_names[0][0] == "nas"
+
+
+def test_only_chosen_domains_may_have_private_addresses(raw):
+    raw["dns"]["private_domains"] = ["Lab.example.com"]
+    found = re.findall(r'private-domain: "(\S+)"', dns.server(settings.check(raw), "a"))
+    assert found == ["lab.example.com"]
+    raw["dns"]["private_domains"] = []
+    assert re.findall(r"^ *private-domain:", dns.server(settings.check(raw), "a"), re.M) == []
+
+
+# ---- services
+
+
+def test_email_goes_only_to_the_provider_and_only_from_chosen_networks(files):
+    main = dict(line.split(" =", 1) for line in files["/etc/postfix/main.cf"].splitlines() if " =" in line)
+    main = {k: v.strip() for k, v in main.items()}
+    assert main["relayhost"] == "[smtp.example.com]:587"
+    assert main["smtp_tls_security_level"] == "secure"
+    assert main["mydestination"] == ""
+    senders = [ipaddress.ip_network(s.strip().replace("[", "").replace("]", "")) for s in main["mynetworks"].split(",")]
+
+    def may_send(address):
+        ip = ipaddress.ip_address(address)
+        return any(ip.version == s.version and ip in s for s in senders)
+
+    assert may_send("10.10.10.80")
+    assert may_send("10.10.22.80")
+    assert may_send("fd12:3456:789a:a::80")
+    assert not may_send("10.10.30.80")
+    assert not may_send("203.0.113.9")
+    # what someone reaches through Tailscale looks like a connection from the router itself
+    assert not may_send("127.0.0.1")
+    assert not may_send("::1")
+
+
+def test_optional_services_are_absent_when_off(raw, router):
+    raw["email"]["enabled"] = raw["port_mapping"]["enabled"] = raw["ssh"]["enabled"] = False
+    optional = ("postfix", "mapping", "miniupnpd", "routemox-ssh", "routemox/ssh")
+    assert not [p for p in generate.files(load(raw), router) if any(word in p for word in optional)]
+
+
+@pytest.mark.parametrize("https,http", [(True, False), (False, True), (True, True)])
+def test_the_page_listens_as_chosen(raw, router, https, http):
+    raw["web_page"] = {"https": {"enabled": https, "certificate": "custom"}, "http": {"enabled": http}}
+    words = [
+        line.strip(" ;").split()
+        for line in generate.files(load(raw), router)["/etc/nginx/conf.d/routemox.conf"].splitlines()
+    ]
+    ports = {(w[1].rpartition(":")[2], "ssl" in w) for w in words if w and w[0] == "listen"}
+    assert ports == {p for p, on in ((("443", True), https), (("80", False), http)) if on}
+    assert any(w and w[0] == "ssl_certificate" for w in words) is https
+
+
+def test_signing_in_is_limited_for_each_device(files):
+    lines = [line.strip(" ;").split() for line in files["/etc/nginx/conf.d/routemox.conf"].splitlines()]
+    zone = next(w for w in lines if w and w[0] == "limit_req_zone")
+    assert zone[1] == "$binary_remote_addr"
+    start = lines.index(["location", "=", "/api/sign-in", "{"])
+    inside = lines[start : lines.index(["}"], start)]
+    # each device, and all together, because one device can have any number of addresses
+    keys = {
+        z.partition("=")[2].split(":")[0]: key for w in lines if w and w[0] == "limit_req_zone" for key, z in [w[1:3]]
+    }
+    used = {keys[w[1].partition("=")[2]].startswith("$") for w in inside if w[0] == "limit_req"}
+    assert used == {True, False}
+    # with one of its own, a location would lose those of the server (nginx, "proxy_set_header")
+    assert not any(w[0] == "proxy_set_header" for w in inside)
+
+
+def test_port_forwards_come_before_mappings_that_devices_ask_for(site):
+    """The chain with the lower number is first, and what it translates is not translated again (nft(8), "priority")."""
+
+    def when(text, chain):
+        found = re.search(rf"chain {chain} {{\s+type nat hook prerouting priority dstnat(?: \+ (\d+))?;", text)
+        return int(found[1] or 0)
+
+    loaded = [text for text in services.mapping(site).values() if "hook prerouting" in text]
+    assert loaded
+    assert all(when(firewall.table(site, "a"), "prerouting") < when(text, "prerouting") for text in loaded)
+
+
+def test_a_name_on_the_internet_never_leads_to_the_device_itself_or_to_a_private_network(files):
+    text = files[next(p for p, t in files.items() if "private-address:" in t)]
+    kept = [ipaddress.ip_network(a) for a in re.findall(r"private-address: (\S+)", text)]
+    for bad in ("10.1.2.3", "127.0.0.1", "192.168.1.1", "::", "::1", "::ffff:10.1.2.3", "fd00::1", "fe80::1"):
+        address = ipaddress.ip_address(bad)
+        assert any(address in n for n in kept if n.version == address.version), bad
+    for good in ("1.1.1.1", "2606:4700::1"):
+        address = ipaddress.ip_address(good)
+        assert not any(address in n for n in kept if n.version == address.version), good
+
+
+def test_port_mapping_is_the_restricted_form(files):
+    conf = [line for line in files["/etc/routemox/miniupnpd.conf"].splitlines() if not line.startswith("#")]
+    options = dict(line.split("=", 1) for line in conf if "=" in line)
+    assert {k: options[k] for k in ("enable_upnp", "secure_mode", "pcp_allow_thirdparty")} == {
+        "enable_upnp": "no",
+        "secure_mode": "yes",
+        "pcp_allow_thirdparty": "no",
+    }
+    rules = [line.split() for line in conf if line.split()[0] in ("allow", "deny")]
+    assert [r[0] for r in rules] == ["allow", "deny"]
+    assert rules[0][2] == "10.10.21.52/32"
+    assert rules[1][1:] == ["0-65535", "0.0.0.0/0", "0-65535"]
+
+
+def announced(text):
+    result = {}
+    for m in re.finditer(r"^interface (\S+) \{\n(.*?)^\};", text, re.S | re.M):
+        prefixes = re.findall(r"prefix (\S+) \{\s+AdvValidLifetime (\d+);\s+AdvPreferredLifetime (\d+);", m[2])
+        result[m[1]] = {
+            "router": int(re.search(r"AdvDefaultLifetime (\d+);", m[2])[1]),
+            "prefixes": {p: (int(v), int(q)) for p, v, q in prefixes},
+        }
+    return result
+
+
+def test_without_provider_ipv6_devices_are_not_sent_to_the_ipv6_internet(site):
+    for interface in announced(services.radvd(site)).values():
+        assert interface["router"] == 0
+        assert len(interface["prefixes"]) == 1
+
+
+def test_a_replaced_block_is_withdrawn_at_once(site):
+    old = services.Announced("home", ipaddress.ip_network("2001:db8:1::/64"), current=False)
+    new = services.Announced("home", ipaddress.ip_network("2001:db8:2::/64"))
+    home = announced(services.radvd(site, (old, new)))["gw0v6"]
+    assert home["router"] > 0
+    assert home["prefixes"]["2001:db8:1::/64"] == (7200, 0)
+    assert home["prefixes"]["2001:db8:2::/64"][1] > 0
+    assert announced(services.radvd(site, (old, new)))["gw20v6"]["router"] == 0
+
+
+def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
+    paths = {"web": ondemand.WEB_SOCKET, "control": ondemand.CONTROL_SOCKET}
+    for name, path in paths.items():
+        held, service = (Unit(files[f"/etc/systemd/system/routemox-{name}.{kind}"]) for kind in ("socket", "service"))
+        assert held["Socket"]["ListenStream"] == [path]
+        assert held["Socket"]["TriggerLimitIntervalSec"] == ["0"]
+        assert "Accept" not in held["Socket"]
+        assert held["Install"]["WantedBy"] == ["sockets.target"]
+        assert "Install" not in service.data
+        assert service["Service"]["Restart"] == ["on-failure"]  # "always" would start it again when nobody needs it
+        assert service["Unit"]["StartLimitIntervalSec"] == ["0"]
+    for name in paths:
+        held = Unit(files[f"/etc/systemd/system/routemox-{name}.socket"])["Socket"]
+        assert (held["SocketMode"], held["SocketGroup"]) == (["0660"], ["www-data"])
+    assert Unit(files["/etc/systemd/system/routemox-web.service"])["Unit"]["Wants"] == ["routemox-control.service"]
+    web = Unit(files["/etc/systemd/system/routemox-web.service"])["Service"]
+    assert web["SupplementaryGroups"] == ["www-data"]
+    assert "RuntimeDirectory" not in web  # it would remove the socket when the program ends
+
+
+def test_the_firewall_does_not_depend_on_the_lists_of_attackers(files):
+    service = Unit(files["/etc/systemd/system/nftables.service.d/routemox.conf"])["Service"]
+    lists, devices = service["ExecStartPost"]
+    assert lists.startswith("-") and devices.startswith("-")  # a failure does not count (systemd.service(5))
+    assert lists.split()[-1] == f"/{attackers.ELEMENTS}"
+    assert devices.split()[-1] in COMMANDS
+
+
+@pytest.mark.parametrize(("running", "state"), [(True, "stopping"), (False, "stopping"), (True, "running")])
+def test_a_shutdown_ends_a_running_update_and_waits_for_it(files, tmp_path, running, state):
+    service = Unit(files["/etc/systemd/system/unattended-upgrades.service.d/routemox.conf"])["Service"]
+    assert service["ExecStart"] == ["", "/bin/true"]  # Debian's own command is taken away
+    assert (service["Type"], service["RemainAfterExit"]) == (["oneshot"], ["yes"])  # or it would stop at once
+    script = shlex.split(service["ExecStop"][0])[-1].replace("$$", "$").replace("/run/", f"{tmp_path}/")
+    # apt's lock is one of fcntl(2), which has nothing to do with those of flock(2)
+    calls = [words.split() for words in re.findall(r"flock ([^;|}]*)", script)]
+    assert calls and all("--fcntl" in words and f"{tmp_path}/unattended-upgrades.lock" in words for words in calls)
+    (tmp_path / "systemctl").write_text(f"#!/bin/sh\necho {state}\nexit 1\n")
+    (tmp_path / "systemctl").chmod(0o755)
+    (tmp_path / "calls").touch()
+    # stands in for the lock of a running update: only the call that waits gets it
+    (tmp_path / "flock").write_text(
+        f'#!/bin/sh\necho "$@" >>{tmp_path}/calls\ncase "$*" in *--nonblock*) exit {int(running)};; esac\n'
+    )
+    (tmp_path / "flock").chmod(0o755)
+    update = subprocess.Popen(["sleep", "60"])  # noqa: S607
+    try:
+        (tmp_path / "unattended-upgrades.pid").write_text(str(update.pid))
+        path = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+        assert subprocess.run(["sh", "-c", script], env=path, check=False).returncode == 0  # noqa: S603, S607
+        if running and state == "stopping":
+            assert update.wait(5) == -signal.SIGTERM
+        else:  # the number may belong to another program by now, or the update restarts this service itself
+            assert update.poll() is None
+    finally:
+        update.kill()
+        update.wait()
+    waited = [line for line in (tmp_path / "calls").read_text().splitlines() if "--nonblock" not in line]
+    assert len(waited) == (running and state == "stopping")
+
+
+def test_ssh_answers_only_the_partner_link(files, router):
+    listen = Unit(files["/etc/systemd/system/ssh.socket.d/routemox.conf"])["Socket"]["ListenStream"]
+    # the empty value first clears Debian's "every address"
+    assert listen == ["", {"a": "10.255.255.1:22", "b": "10.255.255.2:22"}[router]]
+
+
+def words(text):
+    return dict(line.split(" ", 1) for line in text.splitlines() if line and not line.startswith("#"))
+
+
+def test_people_sign_in_over_ssh_with_their_keys_only(files, router, site):
+    listen = Unit(files["/etc/systemd/system/routemox-ssh.socket"])["Socket"]["ListenStream"]
+    own = {"a": "2", "b": "3"}[router]
+    # home is the only network that may
+    assert set(listen) == {a for n in ("1", own) for a in (f"10.10.10.{n}:22", f"[fd12:3456:789a:a::{n}]:22")}
+    said = words(files["/etc/routemox/ssh/config"])
+    assert (said["AuthenticationMethods"], said["AllowUsers"]) == ("publickey", "root")
+    assert said["AuthorizedKeysFile"] in files
+    keys = [k for k in files[said["AuthorizedKeysFile"]].splitlines() if not k.startswith("#")]
+    assert tuple(keys) == site.ssh_keys
+
+
+def test_ssh_answers_at_one_gateway_for_tailscale(raw, router):
+    """Whatever networks may use SSH. The firewall keeps it closed for devices."""
+
+    def listen():
+        text = generate.files(settings.check(raw), router)["/etc/systemd/system/routemox-ssh.socket"]
+        return {a.rpartition(":")[0] for a in Unit(text)["Socket"]["ListenStream"]}
+
+    raw["networks"]["home"]["ssh"], raw["networks"]["devices"]["ssh"] = False, True
+    assert "10.10.10.1" not in listen()
+    raw["tailscale"] = {"enabled": True}
+    assert {"10.10.10.1", "10.10.20.1"} <= listen()
+    assert "10.10.30.1" not in listen()
+
+
+def test_what_starts_a_session_reads_the_right_file_and_cannot_be_blocked_for_long(files):
+    said = words(files["/etc/routemox/ssh/config"])
+    assert (said["PermitRootLogin"], said["UsePAM"]) == ("prohibit-password", "no")
+    assert "StrictModes" not in said
+    service = Unit(files["/etc/systemd/system/routemox-ssh@.service"])
+    [start] = service["Service"]["ExecStart"]
+    assert start.startswith("-/usr/sbin/sshd ")
+    assert start.split()[1:] == ["-i", "-f", "/etc/routemox/ssh/config"]
+    for key, value in (
+        ("StandardInput", "socket"),
+        ("KillMode", "process"),
+        ("RuntimeDirectory", "sshd"),
+        ("RuntimeDirectoryPreserve", "yes"),
+    ):
+        assert service["Service"][key] == [value]
+    assert service["Unit"]["CollectMode"] == ["inactive-or-failed"]
+    socket = Unit(files["/etc/systemd/system/routemox-ssh.socket"])
+    for key, value in (
+        ("Accept", "yes"),
+        ("FreeBind", "yes"),
+        ("TriggerLimitIntervalSec", "0"),
+        ("MaxConnectionsPerSource", "10"),
+    ):
+        assert socket["Socket"][key] == [value]
+    assert socket["Install"]["WantedBy"] == ["sockets.target"]
+
+
+def test_the_link_between_the_routers_takes_no_key_of_a_person(files):
+    link, people = (words(files[f"/etc/{p}"]) for p in ("ssh/sshd_config.d/routemox.conf", "routemox/ssh/config"))
+    for key in ("AuthorizedKeysFile", "HostKey"):
+        assert link[key] != people[key]
+    assert link["PermitRootLogin"] == "forced-commands-only"
+
+
+# ---- command line
+
+
+def test_command_line(tmp_path, raw, capsys):
+    import yaml
+
+    good, bad = tmp_path / "good.yaml", tmp_path / "bad.yaml"
+    good.write_text(yaml.safe_dump(SITE, sort_keys=False))
+    raw["networks"]["guest"]["third_octet"] = 999
+    bad.write_text(yaml.safe_dump(raw, sort_keys=False))
+    assert __main__.main(["check", str(good)]) == 0
+    capsys.readouterr()
+    assert __main__.main(["settings", str(good)]) == 0  # an older version's, before going back to it
+    assert settings.write(json.loads(capsys.readouterr().out)) == settings.write(settings.read(good.read_text()))
+    assert __main__.main(["check", str(bad)]) == 1
+    out = tmp_path / "out"
+    assert __main__.main(["generate", str(bad), "--router", "a", "--out", str(out)]) == 1
+    assert not out.exists()
+    assert __main__.main(["generate", str(good), "--router", "a", "--out", str(out)]) == 0
+    written = {"/" + str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()}
+    assert written == set(generate.files(load(SITE), "a"))
+
+
+def test_one_ipv4_network_needs_no_failover_group(raw, router):
+    raw["networks"] = {"home": {"vlan": "untagged", "third_octet": 0, "web_page": True, "email": True}}
+    for key in ("reservations", "exceptions", "port_forwards", "port_mapping", "ssh"):
+        del raw[key]
+    text = generate.files(load(raw), router)["/etc/keepalived/keepalived.conf"]
+    assert blocks(text, "vrrp_sync_group") == {}
+    (instance,) = blocks(text, "vrrp_instance").values()
+    assert "notify" in instance
+
+
+def test_every_change_of_role_is_reported_once(files):
+    text = files["/etc/keepalived/keepalived.conf"]
+    assert "notify" in blocks(text, "vrrp_sync_group")["ROUTER"]
+    assert not any("notify" in i for i in blocks(text, "vrrp_instance").values())
+
+
+def time_sources(raw, time):
+    """{server: how many sources it gives}, and those that must sign. A pool gives several, a server one."""
+    found, signed = {}, set()
+    for line in generate.files(load({**raw, "time": time}), "a")["/etc/chrony/chrony.conf"].splitlines():
+        kind, *words = line.split() or [""]
+        if kind in ("server", "pool"):
+            found[words[0]] = int(words[words.index("maxsources") + 1]) if kind == "pool" else 1
+            signed |= {words[0]} if "nts" in words else set()
+    return found, signed
+
+
+def test_the_usual_time_servers_are_four_or_more_with_three_signed_operators_and_one_unsigned(raw):
+    found, signed = time_sources(raw, {})
+    operators = {name: name.split(".", 1)[1] if "system76" in name else name for name in found}
+    assert sum(found.values()) >= 4  # or one wrong clock would not be outvoted
+    assert len({operators[name] for name in signed}) >= 3
+    assert found.keys() - signed
+    assert not any(name.endswith((".pool.ntp.org", ".google.com", ".aws.com")) for name in found)
+
+
+def test_own_time_servers_replace_the_usual_ones(raw):
+    assert time_sources(raw, {"servers": ["ntp.example.com"]}) == ({"ntp.example.com": 4}, set())
+
+
+def test_dhcp_keeps_trying_a_card_that_is_not_up_yet(files):
+    cards = json.loads(files["/etc/kea/kea-dhcp4.conf"])["Dhcp4"]["interfaces-config"]
+    assert cards["service-sockets-max-retries"] > 0 and not cards.get("service-sockets-require-all")
+
+
+def test_the_routers_never_update_on_the_same_day(site):
+    path = "/etc/systemd/system/apt-daily-upgrade.timer.d/routemox.conf"
+    timers = [Unit(generate.files(site, r)[path])["Timer"] for r in ("a", "b")]
+    days = [set(t["OnCalendar"][1].split()[0].split(",")) for t in timers]
+    assert days[0].isdisjoint(days[1])
+    # the first, empty line takes Debian's daily time away, and a missed update is not caught up at the next start
+    assert all(t["OnCalendar"][0] == "" and t["Persistent"] == ["no"] for t in timers)
+
+
+@pytest.mark.parametrize("router", "ab")
+def test_the_sync_address_is_there_before_the_link_is(site, router):
+    """A new router beside another one starts while its sync link is disconnected, and conntrackd needs the address."""
+    text = generate.files(site, router)["/etc/systemd/network/10-sync.network"]
+    lines = text.split("[Network]")[1].splitlines()
+    assert "ConfigureWithoutCarrier=yes" in lines
+    assert f"Address={site.sync_address(router)}/{site.sync.prefixlen}" in lines
+    assert not any(line.startswith(("DHCP=yes", "IPv6AcceptRA=yes", "IgnoreCarrierLoss=no")) for line in lines)

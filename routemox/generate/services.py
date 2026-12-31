@@ -1,0 +1,568 @@
+"""Time, email, the web page's front end, IPv6 announcements, automatic port mapping, mDNS, updates, and SSH."""
+
+import json
+from dataclasses import dataclass
+
+from routemox import mdns
+from routemox.generate.common import GATEWAY_LINK_LOCAL, HEADER, WAN, hostname, lines, link_local
+from routemox.machine import COMMAND
+from routemox.ondemand import CONTROL_SOCKET, WEB_SOCKET
+from routemox.settings import other
+
+MAPPING_TABLE = "routemox_mapping"
+EMAIL_LOGIN = "/etc/routemox/secrets/email-login"
+
+
+def files(settings, router):
+    result = {
+        "/etc/chrony/chrony.conf": chrony(settings),
+        "/etc/systemd/system/chrony.service.d/routemox.conf": CHRONY_UNIT,
+        "/etc/nginx/conf.d/routemox.conf": nginx(settings),
+        "/etc/systemd/system/ssh.socket.d/routemox.conf": ssh(settings, router),
+        "/etc/systemd/system/routemox-control.socket": CONTROL_SOCKET_UNIT,
+        "/etc/systemd/system/routemox-control.service": CONTROL_UNIT,
+        "/etc/systemd/system/routemox-web.socket": WEB_SOCKET_UNIT,
+        "/etc/systemd/system/routemox-web.service": WEB_UNIT,
+        "/etc/systemd/system/routemox-guard.service": GUARD_UNIT,
+        "/etc/systemd/system/routemox-mdns.service": MDNS_UNIT,
+        "/etc/apt/apt.conf.d/90routemox": UPDATES,
+        "/etc/systemd/system/apt-daily-upgrade.timer.d/routemox.conf": updates(router),
+        "/etc/systemd/system/apt-daily-upgrade.service.d/routemox.conf": UPDATE_ONLY_IF_SAFE,
+        "/etc/systemd/system/unattended-upgrades.service.d/routemox.conf": UPDATE_ENDS_FIRST,
+    }
+    if settings.pair:
+        result["/etc/ssh/sshd_config.d/routemox.conf"] = SSHD
+    if settings.ssh_keys:
+        result |= people(settings, router)
+    if settings.email:
+        result["/etc/postfix/main.cf"] = postfix(settings, router)
+    if settings.ipv6_networks:
+        # the provider's block is only known once the router is active; until then only local addresses are announced
+        result["/etc/radvd.conf"] = radvd(settings)
+    if settings.port_mapping.enabled:
+        result |= mapping(settings)
+    if settings.mdns.enabled:
+        result[str(mdns.CONFIG)] = json.dumps(passing(settings, router), indent=2) + "\n"
+    return result
+
+
+# ---- time
+
+# Debian starts chrony only where it may set the clock ("ConditionCapability=CAP_SYS_TIME", chrony 4.6.1-3+deb13u2),
+# which a container may not. -x serves time without setting the clock (chronyd(8)). "-F 1" is Debian's own default.
+CHRONY_UNIT = HEADER + lines(
+    "[Unit]", "ConditionCapability=", "", "[Service]", "ExecStart=", "ExecStart=!/usr/sbin/chronyd -x -F 1"
+)
+
+
+# Three operators on several continents. Each says that anybody may use its servers (cloudflare.com/time,
+# netnod.se/nts, system76.com/time, read in December 2026), and their answers are signed (NTS, RFC 8915).
+SIGNED = ("time.cloudflare.com", "nts.netnod.se", "virginia.time.system76.com")
+# Without a signature, for where something on the way lets only ordinary NTP through. NTS also needs TCP port 4460.
+UNSIGNED = ("oregon.time.system76.com", "paris.time.system76.com")
+# Google's servers must not be added: they spread leap seconds out (developers.google.com/time/faq). The names of the
+# NTP Pool need its approval first (ntppool.org/en/vendors.html).
+
+
+def time_sources(settings):
+    """The usual ones are five, so one wrong clock is outvoted (RFC 8633, section 3.2, recommends at least four)."""
+    if settings.time_servers:
+        return [f"pool {s} iburst maxsources 4" for s in settings.time_servers]
+    return [*(f"server {s} iburst nts" for s in SIGNED), *(f"server {s} iburst" for s in UNSIGNED)]
+
+
+def chrony(settings):
+    allowed = [n.subnet for n in settings.places.values()]
+    if settings.ipv6_networks:
+        allowed.append("::/0")  # as for DNS: the firewall lets only inside networks reach it
+    return HEADER + lines(
+        *time_sources(settings),
+        # every source counts the same. By default nothing works without the signed ones (chrony.conf(5), "mix")
+        "authselectmode ignore",
+        "driftfile /var/lib/chrony/chrony.drift",
+        *(f"allow {a}" for a in allowed),
+        "cmdport 0",
+    )
+
+
+# ---- email
+
+
+def postfix(settings, router):
+    host, port = settings.email_provider
+    senders = []  # not the router itself: what comes through Tailscale can look like that, and Routemox needs no relay
+    for n in settings.networks.values():
+        if n.email:
+            senders.append(str(n.subnet))
+            if n.local_ipv6:
+                senders.append(f"[{n.local_ipv6.network_address}]/64")
+    return HEADER + lines(
+        "compatibility_level = 3.6",
+        f"myhostname = {hostname(router)}.{settings.domain}",
+        "inet_interfaces = all",
+        "inet_protocols = all",
+        # nothing is delivered here: everything goes to the provider
+        "mydestination =",
+        "local_transport = error:no mailboxes here",
+        "alias_maps =",
+        "alias_database =",
+        f"mynetworks = {', '.join(senders)}",
+        "smtpd_relay_restrictions = permit_mynetworks, reject",
+        "smtpd_recipient_restrictions = permit_mynetworks, reject",
+        "disable_vrfy_command = yes",
+        f"relayhost = [{host}]:{port}",
+        # refuse to send, rather than send in the clear or to a server that cannot prove its name
+        "smtp_tls_security_level = secure",
+        "smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt",
+        f"smtp_tls_wrappermode = {'yes' if port == 465 else 'no'}",
+        "smtp_sasl_auth_enable = yes",
+        f"smtp_sasl_password_maps = texthash:{EMAIL_LOGIN}",
+        "smtp_sasl_security_options = noanonymous",
+    )
+
+
+# ---- web page
+
+
+FIND = "Environment=PYTHONPATH=/opt/routemox PYTHONDONTWRITEBYTECODE=1"
+PYTHON = (FIND, "Restart=always", "RestartSec=2")
+
+
+def held_socket(title, path, *more):
+    """systemd listens, and starts the service of the same name with the first request. See ondemand.py."""
+    return HEADER + lines(
+        *("[Unit]", f"Description={title}", "", "[Socket]", f"ListenStream={path}", *more),
+        # Its limit would turn the page off until someone starts it again. PollLimitIntervalSec= only slows a loop down.
+        *("TriggerLimitIntervalSec=0", "", "[Install]", "WantedBy=sockets.target"),
+    )
+
+
+# They end by themselves when nobody uses the page, and start again after a fault. Their units have no limit for starts:
+# it would turn the socket off too.
+ON_DEMAND = (FIND, "Restart=on-failure", "RestartSec=2")
+CONTROL_SOCKET_UNIT = held_socket(
+    "Routemox: requests of the web page", CONTROL_SOCKET, "SocketMode=0660", "SocketGroup=www-data"
+)
+CONTROL_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: carries out what the web page asks for",
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.control",
+    *ON_DEMAND,
+)
+# Only for nginx, which runs as www-data: it says from which address a visitor comes, and limits how often they try.
+WEB_SOCKET_UNIT = held_socket("Routemox: web page", WEB_SOCKET, "SocketGroup=www-data", "SocketMode=0660")
+# The part that reads requests from the network has no rights of its own: a user that exists only while it runs, no
+# network, and nothing it can write to (systemd.exec(5)). The group lets it reach the service above.
+WEB_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: web page",
+    "Wants=routemox-control.service",  # at the same time, because the first request needs both
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.web",
+    *ON_DEMAND,
+    "DynamicUser=yes",
+    "SupplementaryGroups=www-data",
+    "CapabilityBoundingSet=",
+    "RestrictAddressFamilies=AF_UNIX",
+    "PrivateNetwork=yes",
+    "ProtectHome=yes",
+    "ProtectKernelTunables=yes",
+    "ProtectControlGroups=yes",
+)
+
+
+def nginx(settings):
+    """nginx answers devices and passes requests to the Python server over a socket. The firewall decides which networks
+    can reach it."""
+    out = [
+        # Checking a password takes time and memory, so each device may ask for only so many. All together may too,
+        # because one device can have any number of IPv6 addresses.
+        "limit_req_zone $binary_remote_addr zone=sign_in:1m rate=30r/m;",
+        "limit_req_zone everyone zone=sign_in_all:1m rate=120r/m;",
+        "server {",
+        "  server_name _;",
+    ]
+    if settings.http:
+        out += ["  listen 80;", "  listen [::]:80;"]
+    own = settings.certificate if settings.certificate == "custom" else "built-in"
+    if settings.https:
+        out += [
+            "  listen 443 ssl;",
+            "  listen [::]:443 ssl;",
+            f"  ssl_certificate /etc/routemox/tls/{own}.crt;",
+            f"  ssl_certificate_key /etc/routemox/tls/{own}.key;",
+        ]
+    passes = [
+        "  client_max_body_size 1m;",
+        "  proxy_set_header Host $http_host;",
+        "  proxy_set_header X-Forwarded-For $remote_addr;",
+        "  proxy_set_header X-Forwarded-Proto $scheme;",
+        "  location / {",
+        f"    proxy_pass http://unix:{WEB_SOCKET}:;",
+        "  }",
+        "  location = /api/sign-in {",
+        "    limit_req zone=sign_in burst=10 nodelay;",
+        "    limit_req zone=sign_in_all burst=20 nodelay;",
+        "    limit_req_status 429;",
+        "    client_max_body_size 8k;",
+        f"    proxy_pass http://unix:{WEB_SOCKET}:;",
+        "  }",
+        "}",
+    ]
+    out += passes
+    if settings.page_name:
+        # Only for this name. At an address or a name inside, the built-in one stays: browsers may trust it already.
+        # nginx takes both from one file, so they always fit (ngx_http_ssl_module, "ssl_certificate")
+        out += [
+            "server {",
+            f"  server_name {settings.page_name};",
+            "  listen 443 ssl;",
+            "  listen [::]:443 ssl;",
+            f"  ssl_certificate /etc/routemox/{LETS_ENCRYPT_FILE};",
+            f"  ssl_certificate_key /etc/routemox/{LETS_ENCRYPT_FILE};",
+            *passes,
+        ]
+    return HEADER + lines(*out)
+
+
+# ---- IPv6 announcements
+
+
+@dataclass(frozen=True)
+class Announced:
+    """One /64 of the provider's block on one network. When the provider replaces it, `current` becomes False and
+    devices are told to stop using it (RFC 7084, L-13)."""
+
+    network: str
+    prefix: object
+    current: bool = True
+
+
+OLD_BLOCK_SECONDS = 7200
+
+
+def radvd(settings, provider=()):
+    """Runs on the active router only. RemoveAdvOnExit is off, as radvd.conf(5) suggests for VRRP: the gateway's address
+    lives on at the other router, so devices must keep it."""
+    out = []
+    for n in settings.ipv6_networks:
+        mine = [a for a in provider if a.network == n.name]
+        # without a block from the provider this router is not a way to the IPv6 internet, and says so
+        lifetime = 1800 if n.internet and any(a.current for a in mine) else 0
+        out += [
+            f"interface {n.gateway_interface_ipv6} {{",
+            "  AdvSendAdvert on;",
+            "  IgnoreIfMissing on;",
+            "  RemoveAdvOnExit off;",
+            f"  AdvRASrcAddress {{ {GATEWAY_LINK_LOCAL}; }};",
+            f"  AdvDefaultLifetime {lifetime};",
+            "  MaxRtrAdvInterval 200;",
+            *_prefix(n.local_ipv6, 86400, 14400),
+        ]
+        for a in mine:
+            out += _prefix(a.prefix, 86400, 14400) if a.current else _prefix(a.prefix, OLD_BLOCK_SECONDS, 0)
+        out += [
+            f"  route {settings.local_ipv6} {{",
+            "    RemoveRoute off;",
+            "  };",
+            f"  RDNSS {n.gateway_ipv6} {{",
+            "  };",
+            f"  DNSSL {settings.domain} {{",
+            "  };",
+            "};",
+        ]
+    return HEADER + lines(*out)
+
+
+def _prefix(prefix, valid, preferred):
+    return [
+        f"  prefix {prefix} {{",
+        f"    AdvValidLifetime {valid};",
+        f"    AdvPreferredLifetime {preferred};",
+        "  };",
+    ]
+
+
+# ---- automatic port mapping
+
+
+def mapping(settings):
+    """NAT-PMP and PCP for listed devices, each for itself only; never UPnP. miniupnpd runs on the active router only
+    and keeps its rules in its own table, so changing the firewall does not drop live mappings."""
+    m = settings.port_mapping
+    first, last = m.ports
+    networks = {d.network: settings.networks[d.network] for d in m.devices}
+    conf = [
+        f"ext_ifname={WAN}",
+        *(f"listening_ip={n.gateway_interface}" for n in networks.values()),
+        "enable_upnp=no",
+        "enable_pcp_pmp=yes",
+        "ipv6_disable=yes",
+        "secure_mode=yes",
+        "pcp_allow_thirdparty=no",
+        f"min_lifetime={m.lifetime_seconds[0]}",
+        f"max_lifetime={m.lifetime_seconds[1]}",
+        "system_uptime=yes",
+        "lease_file=/var/lib/routemox/port-mappings",
+        f"upnp_table_name={MAPPING_TABLE}",
+        f"upnp_nat_table_name={MAPPING_TABLE}",
+        "upnp_forward_chain=forward_mapped",
+        "upnp_nat_chain=prerouting_mapped",
+        "upnp_nat_postrouting_chain=postrouting_mapped",
+        *([f"deny {settings.vpn.port} 0.0.0.0/0 0-65535"] if settings.vpn else []),  # the first line that fits counts
+        *(f"allow {first}-{last} {d.address}/32 {first}-{last}" for d in m.devices),
+        "deny 0-65535 0.0.0.0/0 0-65535",
+    ]
+    clear = [f"table inet {MAPPING_TABLE}", f"delete table inet {MAPPING_TABLE}"]
+    start = [
+        *clear,
+        f"table inet {MAPPING_TABLE} {{",
+        "  chain forward_mapped {",
+        "  }",
+        "  chain prerouting {",
+        # one step after the port forwards that somebody chose, so those come first
+        "    type nat hook prerouting priority dstnat + 1; policy accept;",
+        "    jump prerouting_mapped",
+        "  }",
+        "  chain postrouting {",
+        # one step before the general translation, so a mapped connection keeps its own port
+        "    type nat hook postrouting priority srcnat - 1; policy accept;",
+        "    jump postrouting_mapped",
+        "  }",
+        "  chain prerouting_mapped {",
+        "  }",
+        "  chain postrouting_mapped {",
+        "  }",
+        "}",
+    ]
+    # Debian's start helper is replaced: it adds a chain that drops everything else (measured)
+    unit = [
+        "[Service]",
+        "ExecStartPre=",
+        "ExecStartPre=/usr/sbin/nft -f /etc/routemox/mapping-start.nft",
+        "ExecStart=",
+        "ExecStart=/usr/sbin/miniupnpd -f /etc/routemox/miniupnpd.conf",
+        "ExecStopPost=",
+        "ExecStopPost=/usr/sbin/nft -f /etc/routemox/mapping-stop.nft",
+    ]
+    return {
+        "/etc/routemox/miniupnpd.conf": HEADER + lines(*conf),
+        "/etc/routemox/mapping-start.nft": HEADER + lines(*start),
+        "/etc/routemox/mapping-stop.nft": HEADER + lines(*clear),
+        "/etc/systemd/system/miniupnpd.service.d/routemox.conf": HEADER + lines(*unit),
+    }
+
+
+# ---- mDNS
+
+# It reads what any device sends, so it has no rights of its own either.
+MDNS_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: passes mDNS on between networks",
+    "After=systemd-networkd-wait-online.service",
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.mdns",
+    *PYTHON,
+    "DynamicUser=yes",
+    "CapabilityBoundingSet=",
+    "RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK",
+    "ProtectHome=yes",
+    "ProtectKernelTunables=yes",
+    "ProtectControlGroups=yes",
+    "",
+    "[Install]",
+    "WantedBy=multi-user.target",
+)
+
+
+def passing(settings, router):
+    """What mdns.py must know: the cards, who may reach whom (see firewall.between), and the other router."""
+    chosen, peer = settings.mdns.networks, other(router)
+    return {
+        "networks": {
+            n: {"card": settings.networks[n].interface, "ipv6": settings.networks[n].ipv6_subnet is not None}
+            for n in chosen
+        },
+        "reach": [[n, to] for n in chosen for to in settings.networks[n].can_reach],
+        "partner": [link_local(peer), *(str(settings.networks[n].router(peer)) for n in chosen)]
+        if settings.pair
+        else [],
+        "devices": [
+            [e.source, e.target.network, str(e.target.address)]
+            for e in settings.exceptions
+            if e.source in chosen and e.target.network in chosen
+        ],
+    }
+
+
+# ---- updates
+
+# Debian's security and stable updates, by themselves. Debian's own settings leave out backports, where Kea comes from,
+# and Tailscale's packages.
+# Without the last two options, a package whose settings file Routemox replaced would be skipped, because dpkg would
+# have to ask which one to keep (unattended-upgrades, README).
+UPDATES = HEADER.replace("#", "//", 1) + lines(
+    'APT::Periodic::Update-Package-Lists "1";',
+    'APT::Periodic::Unattended-Upgrade "1";',
+    'Unattended-Upgrade::Origins-Pattern:: "origin=Debian Backports,codename=${distro_codename}-backports";',
+    'Unattended-Upgrade::Origins-Pattern:: "origin=Tailscale,codename=${distro_codename}";',  # there while it is on
+    'Unattended-Upgrade::Remove-Unused-Dependencies "true";',
+    'Dpkg::Options:: "--force-confdef";',
+    'Dpkg::Options:: "--force-confold";',
+)
+
+
+# Debian's service waits for a shutdown all the time, with 8 MB of memory (December 2026). Then it should tell a running
+# update to end after the current package, and wait for that. Without the package python3-gi it does not wait: its loop
+# ends after the first round (its code, unattended-upgrades 2.12, and seen in the lab). So this does the same without
+# that program. An update holds the lock while it runs.
+# Only when the whole container stops: version 2.14 of the package restarts this service while it is being installed.
+# Then the update would wait for this, and this for the update (tried).
+UPDATE_LOCK, UPDATE_PID = "/run/unattended-upgrades.lock", "/run/unattended-upgrades.pid"
+UPDATE_ENDS_FIRST = HEADER + lines(
+    "[Service]",
+    "Type=oneshot",
+    "RemainAfterExit=yes",
+    "ExecStart=",
+    "ExecStart=/bin/true",
+    'ExecStop=/bin/sh -c \'[ "$$(systemctl is-system-running)" = stopping ] || exit 0; '
+    f"flock --fcntl --nonblock {UPDATE_LOCK} true "
+    f"|| {{ kill $$(cat {UPDATE_PID}); flock --fcntl {UPDATE_LOCK} true; }}'",
+)
+
+
+def updates(router):
+    """Never both on one day: an update that breaks something then meets a working router. Nothing is caught up after a
+    time switched off, because both could start at once."""
+    days = {"a": "Mon,Wed,Fri", "b": "Tue,Thu,Sat"}[router]
+    return HEADER + lines(
+        "[Timer]", "OnCalendar=", f"OnCalendar={days} 04:00", "RandomizedDelaySec=30m", "Persistent=no"
+    )
+
+
+# While one router is off or broken, the other one must not risk an update. It is skipped until the next time: exit code
+# 1 means that, and is not a failure (systemd.service(5), ExecCondition).
+UPDATE_ONLY_IF_SAFE = HEADER + lines("[Service]", f"ExecCondition={COMMAND} safe-to-update")
+
+
+# A new version of Routemox is on trial until ./install update says that it works. The old one's own script watches over
+# that, because the new one may be the problem. The link is there only during a trial. So this unit and the script it
+# starts are of different versions: what one gives and the other expects must stay the same, or be optional.
+GUARD_SECONDS = 600  # an update that nobody finished goes back after this
+GUARD_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: go back to the old version unless the update is finished",
+    "ConditionPathExists=/opt/routemox-old",
+    "",
+    "[Service]",
+    f"Environment=ROUTEMOX_GUARD_SECONDS={GUARD_SECONDS}",
+    "ExecStart=/bin/sh /opt/routemox-old/routemox/installer/update.sh guard",
+    # if going back fails, for example because the disk is full: again, after another wait
+    "Restart=on-failure",
+    "RestartSec=5",
+    "",
+    "[Install]",
+    "WantedBy=multi-user.target",
+)
+
+
+# ---- between the routers
+
+
+# Read before Debian's own settings, and the first value counts (sshd_config(5)). Only the other router's key is
+# accepted, and only for the one command written next to it. `routemox setup` writes that file.
+SSHD = HEADER + lines(
+    "HostKey /etc/routemox/link/key",
+    "AuthorizedKeysFile /etc/routemox/link/authorized_keys",
+    "AuthenticationMethods publickey",
+    "PermitRootLogin forced-commands-only",
+    "AllowUsers root",
+)
+
+
+def ssh(settings, router):
+    """SSH answers only on the link between the routers. systemd holds the socket in Debian 13."""
+    return HEADER + lines(
+        "[Socket]", "ListenStream=", f"ListenStream={settings.sync_address(router)}:22", "FreeBind=yes"
+    )
+
+
+# ---- for people
+
+
+# A program and a file of its own, so that nothing chosen here can open the link between the routers to anyone.
+PEOPLE = "/etc/routemox/ssh"
+LETS_ENCRYPT_FILE = "tls/lets-encrypt.pem"  # see acme.py
+HOST_KEY = f"{PEOPLE}/host-key"
+PEOPLE_SSHD = HEADER + lines(
+    f"HostKey {HOST_KEY}",
+    f"AuthorizedKeysFile {PEOPLE}/authorized_keys",
+    "AuthenticationMethods publickey",
+    "PermitRootLogin prohibit-password",
+    "AllowUsers root",
+    # Without PAM, a session stays part of the service that began it, and systemd starts no manager for the user.
+    "UsePAM no",
+    "LoginGraceTime 30",
+    # a session with a router that is no longer the active one ends
+    "ClientAliveInterval 60",
+    "AcceptEnv LANG LC_*",
+    "Subsystem sftp internal-sftp",
+)
+# One process for each connection, and none while nobody is connected (sshd(8), -i; systemd.socket(5), Accept=).
+PEOPLE_SERVICE = HEADER + lines(
+    "[Unit]",
+    "Description=SSH session with a router",
+    "CollectMode=inactive-or-failed",  # as systemd.socket(5) advises, so that failed ones do not pile up
+    "",
+    "[Service]",
+    # a refused key is no fault of the service
+    "ExecStart=-/usr/sbin/sshd -i -f /etc/routemox/ssh/config",
+    "StandardInput=socket",
+    "StandardError=journal",
+    # As in Debian's own ssh.service: what someone started with tmux or nohup goes on after the connection is lost.
+    "KillMode=process",
+    # sshd needs this folder, and the one for the link between the routers uses it too
+    "RuntimeDirectory=sshd",
+    "RuntimeDirectoryMode=0755",
+    "RuntimeDirectoryPreserve=yes",
+)
+
+
+def people(settings, router):
+    listen = []
+    for n in settings.places.values():
+        if n.ssh or (settings.tailscale.enabled and n is settings.way_in):  # the firewall knows the difference
+            listen += [str(n.gateway), str(n.router(router))]
+            if n.ipv6_subnet is not None:
+                listen += [f"[{n.gateway_ipv6}]", f"[{n.router_ipv6(router)}]"]
+            if n is settings.vpn:  # from there, the router's name leads to its address in the first network
+                first = next(iter(settings.networks.values()))
+                listen += [str(first.gateway), *([f"[{first.gateway_ipv6}]"] if first.ipv6_subnet is not None else [])]
+    return {
+        f"{PEOPLE}/config": PEOPLE_SSHD,
+        f"{PEOPLE}/authorized_keys": lines(*settings.ssh_keys),
+        "/etc/systemd/system/routemox-ssh@.service": PEOPLE_SERVICE,
+        "/etc/systemd/system/routemox-ssh.socket": HEADER
+        + lines(
+            "[Unit]",
+            "Description=SSH for people",
+            "",
+            "[Socket]",
+            *(f"ListenStream={address}:22" for address in dict.fromkeys(listen)),
+            "FreeBind=yes",
+            "Accept=yes",
+            "MaxConnectionsPerSource=10",
+            # Its limit would turn SSH off until someone starts it again. PollLimitIntervalSec= only slows a flood down.
+            "TriggerLimitIntervalSec=0",
+            "",
+            "[Install]",
+            "WantedBy=sockets.target",
+        ),
+    }

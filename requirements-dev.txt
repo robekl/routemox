@@ -1,0 +1,8 @@
+# The versions Debian 13 (trixie) ships, so tests run what the routers run (Debian archive, read in December 2026).
+PyYAML==6.0.2
+bottle==0.13.2
+waitress==3.0.2
+segno==1.6.6
+pytest==8.3.5
+# Development only:
+ruff==0.17.8

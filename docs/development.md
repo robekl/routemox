@@ -166,9 +166,9 @@ PNG file.
 ## Getting a change in
 
 For a mistake or an idea, open an issue on GitHub. For a weakness in security, see [`SECURITY.md`](../SECURITY.md) instead. For a change, send a pull request.
-The branch `main` holds only what is released, because people update with `git pull`.
-Finished changes for the next release are on the branch `next`: start from there, and send pull requests to it. A release gets the next number
-when it is ready, so no text names the number of a version that is not out yet.
+The branch `main` holds only what is finished, and tried in the lab where rule 4 below asks for it, because people update with `git pull`. It may be ahead of the last release,
+which is a tag. New changes are collected on the branch `next`: start from there, and send pull requests to it. A release gets the next
+number when it is ready, so no text names the number of a version that is not out yet.
 
 1. One change is one commit, with its tests and its documentation. If it makes the README, a guide or a picture wrong, it
    corrects that too; `make images` draws the pictures again.

@@ -99,6 +99,9 @@ and no traffic between your networks.
 `13.1` means: based on Debian 13, first release. The second part only goes up, so `13.10` comes after `13.9`. The first
 release for Debian 14 will be `14.1`.
 
+Between two releases, `git pull` can bring corrections that still have the number of the last one. `./install update` notices them all the
+same, because it compares the files.
+
 ## Automatic backup
 
 After each change, the active router can copy the settings to a NAS or any Linux machine over SFTP. Everyone who can read the files

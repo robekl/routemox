@@ -3,6 +3,6 @@ PyYAML==6.0.2
 bottle==0.13.2
 waitress==3.0.2
 segno==1.6.6
-pytest==8.3.5
-# Development only:
+# Development only. Debian 13 has pytest 8.3.5, whose temporary folders others on the same machine could use (fixed in 9.0.3):
+pytest==9.0.3
 ruff==0.17.8

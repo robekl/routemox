@@ -621,8 +621,20 @@ def test_a_local_record_comes_before_all_lists(tmp_path, raw, on):
     assert Place(tmp_path, raw).list.why("x.a.mine.example") == {"by": "record", "name": "*.a.mine.example"}
 
 
+def test_without_the_list_only_the_names_of_ones_own_are_blocked(tmp_path, raw):
+    raw["dns"]["blocking"] = {"enabled": False, "allow": ["good.mine.example"], "block": ["mine.example"]}
+    place = Place(tmp_path, raw)
+    found = {name: place.list.why(name)["by"] for name in ("www.mine.example", "good.mine.example", "ad1.example")}
+    assert found == {"www.mine.example": "block", "good.mine.example": "allow", "ad1.example": None}
+    files = generate.files(settings.check(raw), "a")
+    assert set(dns.ZONES) <= set(files)
+    conf = files["/etc/unbound/unbound.conf.d/routemox.conf"]
+    assert re.findall(r"^  name: (\S+-?)$", conf.split("\nrpz:\n", 1)[1], re.M) == [dns.ALLOW_ZONE, dns.BLOCK_ZONE]
+    assert dns.LIST_FILE not in conf
+
+
 def test_nothing_is_blocked_when_it_is_off(tmp_path, raw):
-    raw["dns"]["blocking"] = {"enabled": False, "block": ["mine.example"]}
+    raw["dns"]["blocking"] = {"enabled": False, "allow": ["mine.example"]}
     place = Place(tmp_path, raw)
     assert place.list.why("mine.example") == {"by": None, "name": None}
     files = generate.files(settings.check(raw), "a")

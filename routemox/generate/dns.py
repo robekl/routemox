@@ -39,7 +39,7 @@ def files(settings, router):
     return {
         "/etc/unbound/unbound.conf.d/routemox.conf": server(settings, router),
         "/etc/unbound/unbound.conf.d/routemox-names.conf": names(settings),
-        **(blocking(settings) if settings.blocking.enabled else {}),
+        **(blocking(settings) if settings.blocking.any else {}),
     }
 
 
@@ -111,14 +111,14 @@ def server(settings, router):
         '  name: "."',
         "  forward-tls-upstream: yes",
         *forward,
-        *(policies() if settings.blocking.enabled else []),
+        *(policies(settings.blocking.enabled) if settings.blocking.any else []),
     )
 
 
-def policies():
+def policies(with_list):
     """The override: whatever is in the files, a name can only be answered as not existing, never sent elsewhere."""
     out = []
-    for file, name in {**ZONES, LIST_FILE: LIST_ZONE}.items():
+    for file, name in {**ZONES, **({LIST_FILE: LIST_ZONE} if with_list else {})}.items():
         out += ["", "rpz:", f"  name: {name}", f'  zonefile: "{file}"']
         out += [] if name == ALLOW_ZONE else ["  rpz-action-override: nxdomain"]
     return out

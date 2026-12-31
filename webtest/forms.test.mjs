@@ -71,7 +71,7 @@ async function save(form) {
 
 // Every card and every dialog of a page. A dialog is closed again before the next one opens.
 function* forms(root) {
-  for (const card of root.querySelectorAll("form.card")) if (card.querySelector("[data-where]")) yield card;
+  for (const card of root.querySelectorAll("form.card")) if (card.querySelector("[data-where]") && !("asks" in card.dataset)) yield card; // not one that only asks something
   for (const [i, row] of root.querySelectorAll("td .buttons").entries()) {
     if (row.querySelectorAll("button").length < 2) continue; // what can only be removed, such as a device in the VPN
     click(root.querySelectorAll("td .buttons")[i].querySelector("button"));
@@ -390,7 +390,13 @@ test("a blocked name can be allowed where it was looked up", async (t) => {
     assert.equal(status.querySelectorAll(".problem").length, 1);
     close();
   }
-  const { root, close } = await visit(t, "services"); // off, so there is nothing to look up
+  const own = structuredClone(settings);
+  own.dns.blocking = { ...own.dns.blocking, enabled: false, block: ["mine.example"] };
+  const only = await visit(t, "services", own); // names of one's own count without the list
+  assert.notEqual(only.root.querySelector("[data-where='name']"), null);
+  only.close();
+  own.dns.blocking.block = [];
+  const { root, close } = await visit(t, "services", own); // off, so there is nothing to look up
   assert.equal(root.querySelector("[data-where='name']"), null);
   close();
 });
@@ -418,6 +424,13 @@ test("what is known about the blacklist is shown", async (t) => {
     answers.settings.ok.blocklist = state;
     const { root, close } = await page;
     assert.deepEqual([root.querySelector("[data-list]").dataset.list, root.querySelectorAll("[data-problem]").length], [shown, problems]);
+    close();
+  }
+  for (const [block, shown] of [[["mine.example"], "own"], [[], "off"]]) { // names of one's own count without the list too
+    const off = structuredClone(settings);
+    off.dns.blocking = { ...off.dns.blocking, enabled: false, block };
+    const { root, close } = await visit(t, "services", off);
+    assert.equal(root.querySelector("[data-list]").dataset.list, shown);
     close();
   }
 });
@@ -474,7 +487,7 @@ test("who may only look sees what was changed, and gets no buttons", async (t) =
   for (const name of Object.keys(PAGES)) {
     const { root, close } = await visit(t, name, settings, "viewer");
     for (const mark of root.querySelectorAll(".usual")) { assert.equal(mark.querySelector("button"), null); n += Number(!mark.hidden); }
-    for (const form of root.querySelectorAll("form.card")) if (form.querySelector("[data-where]")) assert.equal(form.querySelector("button[type='submit']"), null);
+    for (const form of root.querySelectorAll("form.card")) if (form.querySelector("[data-where]") && !("asks" in form.dataset)) assert.equal(form.querySelector("button[type='submit']"), null);
     close();
   }
   assert.ok(n > 3);

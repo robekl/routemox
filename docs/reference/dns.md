@@ -5,7 +5,7 @@ The names in your networks, the DNS blacklist, the time, and finding devices in 
 ## DNS blacklist
 
 The DNS blacklist blocks the names of ads, trackers and harmful sites for every device that uses the router as its DNS server: Unbound
-answers that such a name does not exist (NXDOMAIN). It is on after the installation.
+answers that such a name does not exist (NXDOMAIN). It is on after the installation (`dns.blocking.enabled`).
 
 - **The list** is OISD small (`https://small.oisd.nl/rpz`): about 71,000 names, 4 MB (December 2026). It is under GPL-3.0. The router
   downloads it from there, and Routemox contains no copy.
@@ -13,6 +13,7 @@ answers that such a name does not exist (NXDOMAIN). It is on after the installat
   (see ["DNS interception"](#dns-interception)).
 - **Your own entries** (`dns.blocking.allow` and `block`) also count for all subdomains. The first match wins: names that Routemox needs
   itself (the local domain, the reverse zones and the host of the list), names you allow, names you block, the list.
+- **Names you block stay blocked without the list,** while ad blocking is off. The router then does not download the list.
 - **"Is a name blocked?"** on the web page says which list or setting blocks a name, and has a button to allow it. It also asks the DNS
   server, because a name that is on no list can be a CNAME of one that is.
 - **The router does not log DNS queries.** A query log will be supported in a future version, as an option.

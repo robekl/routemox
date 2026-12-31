@@ -15,8 +15,8 @@ function nameForm(settings, n, i) {
 }
 
 // What is known about the list, in one line.
-function listState(on, { loaded, names, at, problem }) {
-  if (!on) return [h("p", { class: "quiet" }, "Nothing is blocked now, not even the names you typed.")];
+function listState({ enabled, block }, { loaded, names, at, problem }) {
+  if (!enabled) return [h("p", { class: "quiet", "data-list": block?.length ? "own" : "off" }, block?.length ? "Only the names under “Always block” are blocked now." : "No name is blocked now.")];
   const is = loaded ? "loaded" : names ? "waiting" : "none";
   const now = { loaded: () => `${names.toLocaleString()} names, from ${atTime(at * 1000)}.`, waiting: () => "The list is not in use now. The router tries again within a few minutes. Until then, only the names you typed are blocked.", none: () => "The list has not been downloaded yet. Until then, only the names you typed are blocked." };
   return [h("p", { class: "quiet", "data-list": is }, now[is]()), problem && h("p", { class: "quiet", "data-problem": problem }, `${LIST_PROBLEMS[problem] ?? problem}${loaded ? " The last good one stays in use." : ""}`)];
@@ -118,15 +118,15 @@ export async function services(place, state) {
     }),
     card(opened, admin, "Ads and trackers", "Blocking ads and trackers", [
       field("Block ads and trackers", block, { where: "dns.blocking.enabled", help: "A DNS blacklist for ads, trackers and malicious sites, for every device that uses this router for DNS. The list is conservative: it avoids breaking sites." }),
-      ...listState(blocking.enabled, opened.blocklist ?? {}),
+      ...listState(blocking, opened.blocklist ?? {}),
       advanced(field("Never block", never, { where: "dns.blocking.allow", help: "One domain per line, including its subdomains. These win over all lists." }),
-        field("Always block", always, { where: "dns.blocking.block", help: "One domain per line, including its subdomains." })),
+        field("Always block", always, { where: "dns.blocking.block", help: "One domain per line, including its subdomains. These are blocked even while “Block ads and trackers” is off." })),
     ], (d) => { d.dns.blocking = { enabled: block.checked, allow: readLines(never).map(plainName), block: readLines(always).map(plainName) }; }),
     card(opened, admin, "DNS interception", "DNS interception", [
       field("Intercept DNS queries to other servers", answers, { where: "dns.intercept.enabled", help: "Some devices and apps use a DNS server of their own, so ad blocking and local names do not work for them. With this on, the router answers those queries itself (port 53). DNS over TLS or HTTPS is not affected. Leave out a recursive resolver of your own, under Advanced options." }),
       leftOut("dns.intercept", nets, devices, ["Devices in these networks may use any DNS server.", "Leave out a recursive resolver of your own, such as Pi-hole with Unbound, and any device that needs a certain DNS server."]),
     ], (d) => { d.dns.intercept = { enabled: answers.checked, networks_left_out: picked(nets), devices_left_out: picked(devices) }; }),
-    s.dns.blocking.enabled ? lookUp(opened, admin, state.active) : "",
+    s.dns.blocking.enabled || s.dns.blocking.block.length ? lookUp(opened, admin, state.active) : "",
     card(opened, admin, "DNS names for DHCP clients", "DNS names for DHCP clients", [
       field("Add DHCP clients to DNS", names, { where: "dns.dhcp_names.enabled", help: `A device that calls itself “laptop” can be reached as laptop.${s.domain}. Reservations and local DNS records come first. If several devices have the same name, the network that comes first under Networks wins, and then the device that renewed its lease last.` }),
       advanced(group("Networks left out", "dns.dhcp_names.networks_left_out", unnamed.map(([name, c]) => field(name, c)), { help: "Devices in these networks get no DNS name, except those with a reservation." })),

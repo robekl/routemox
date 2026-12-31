@@ -73,7 +73,7 @@ dns:
     - {name: nas, address: 10.10.10.200}  # nas.home.arpa
     - {name: "*.home.example.com", address: 10.10.10.50}  # home.example.com and every name below it
   private_domains: [lab.example.com]
-  blocking: {enabled: true, allow: [], block: [ads.example]}  # with everything below each name
+  blocking: {enabled: true, allow: [], block: [ads.example]}  # with everything below each name; `block` counts also without the list
   dhcp_names: {enabled: true, networks_left_out: [guest]}
   intercept: {enabled: false, networks_left_out: [guest], devices_left_out: [server]}
 wireguard:

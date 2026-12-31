@@ -225,7 +225,7 @@ class Blocklist:
         own = site.blocking
         listed = set(self.names()) if own.enabled and self.state().get("id") else ()
         order = (("always", always_allowed(site)), ("allow", own.allow), ("block", own.block), ("list", listed))
-        for by, known in order if own.enabled else ():
+        for by, known in order if own.any else ():
             for part in parents(name):
                 if part in known:
                     return {"by": by, "name": part}

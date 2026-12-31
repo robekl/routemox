@@ -115,6 +115,9 @@ def test_turning_the_blacklist_off_frees_its_memory(raw):
     off, on = ([d for d in plan(*way) if "unbound" in d and "TEST" not in d] for way in ((raw, after), (after, raw)))
     assert off == ["systemctl restart unbound"]
     assert on == ["systemctl start unbound", "unbound-control reload_keep_cache"]  # also if the restart failed before
+    for one in (raw, after):
+        one["dns"]["blocking"] = {**one["dns"].get("blocking", {}), "block": ["mine.example"]}  # these stay
+    assert [d for d in plan(raw, after) if "unbound" in d and "TEST" not in d] == off
 
 
 def test_a_new_network_is_there_before_keepalived_needs_it(raw):

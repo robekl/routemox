@@ -375,9 +375,13 @@ class Attackers:
 
 @dataclass(frozen=True)
 class Blocking:
-    enabled: bool
+    enabled: bool  # the list
     allow: tuple  # never blocked, with everything below it, whatever the list says
-    block: tuple  # always blocked, with everything below it
+    block: tuple  # always blocked, with everything below it, also without the list
+
+    @property
+    def any(self):
+        return self.enabled or bool(self.block)
 
 
 @dataclass(frozen=True)

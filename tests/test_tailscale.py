@@ -350,7 +350,7 @@ def test_turned_off_the_daemon_stops_whatever_happens(tmp_path, raw):
 
     def run(*command, **_):
         ran.append((command, (tmp_path / SERVED.lstrip("/")).exists()))
-        failed = command[1] != "enable" and command[-1] in (SERVICE, DAEMON_SERVICE)
+        failed = "enable" not in command and command[-1] in (SERVICE, DAEMON_SERVICE)
         return SimpleNamespace(returncode=int(failed), stdout="", stderr="")
 
     on = {**raw, "tailscale": {"enabled": True}}

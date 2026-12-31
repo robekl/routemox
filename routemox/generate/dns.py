@@ -4,7 +4,7 @@ import ipaddress
 from urllib.parse import urlsplit
 
 from routemox.generate.common import HEADER, hostname, lines
-from routemox.settings import DNS_SERVICES, LIST_URL
+from routemox.settings import BLOCKABLE, DNS_SERVICES, LIST_URL
 
 DNS_OVER_TLS_PORT = 853  # RFC 7858, section 3.1
 NEGATIVE_SECONDS = 30  # how long a device remembers that a local name does not exist
@@ -44,8 +44,35 @@ def files(settings, router):
 
 
 def always_allowed(settings):
-    """Without these, a mistake in the list could take away the names of devices inside, or the way to a better list."""
-    return (*(z.removesuffix(".") for z in zones(settings)), urlsplit(LIST_URL).hostname)
+    """Without these, a mistake in the list could take away the names of devices inside, or what the router itself needs
+    from the internet: a better list, the time, updates, and what is turned on."""
+    return (*(z.removesuffix(".") for z in zones(settings)), *needed(settings))
+
+
+def needed(settings):
+    """The hosts on the internet that this router asks. Each module knows its own, and they are imported here because
+    some of them need this one."""
+    from routemox import attackers, providers
+    from routemox.generate import services, tailscale
+
+    links = [LIST_URL, *(link for found in attackers.wanted(settings).values() for link in found)]
+    if settings.dns_provider:
+        kind = providers.PROVIDERS[settings.dns_provider.service]
+        links += [link for name in ("API", "UPDATE") if (link := getattr(kind, name, None))]
+    hosts = [urlsplit(link).hostname for link in links]
+    hosts += ["deb.debian.org", "security.debian.org", *(settings.time_servers or services.SIGNED + services.UNSIGNED)]
+    if settings.dns_provider and settings.dns_provider.server:
+        hosts.append(settings.dns_provider.server)
+    if settings.email_provider:
+        hosts.append(settings.email_provider[0])
+    if settings.backup:
+        hosts.append(settings.backup.host)
+    if settings.page_name:
+        hosts.append("api.letsencrypt.org")  # the test server too: every name of theirs is below this one
+    if settings.tailscale.enabled:
+        hosts += [urlsplit(tailscale.SOURCE).hostname, "tailscale.com"]
+    # One without a dot is a machine inside. Allowing it would allow every name that ends with it
+    return tuple(dict.fromkeys(h.lower() for h in hosts if h and "." in h and BLOCKABLE.fullmatch(h.lower())))
 
 
 def parents(name):

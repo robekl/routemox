@@ -120,7 +120,7 @@ export async function services(place, state) {
       field("Block ads and trackers", block, { where: "dns.blocking.enabled", help: "A DNS blacklist for ads, trackers and malicious sites, for every device that uses this router for DNS. The list is conservative: it avoids breaking sites." }),
       ...listState(blocking, opened.blocklist ?? {}),
       advanced(field("Never block", never, { where: "dns.blocking.allow", help: "One domain per line, including its subdomains. These win over all lists." }),
-        field("Always block", always, { where: "dns.blocking.block", help: "One domain per line, including its subdomains. These are blocked even while “Block ads and trackers” is off." })),
+        field("Always block", always, { where: "dns.blocking.block", help: "One domain per line, including its subdomains. These are blocked even while “Block ads and trackers” is off. The servers that the routers need, such as those for updates and time, are never blocked." })),
     ], (d) => { d.dns.blocking = { enabled: block.checked, allow: readLines(never).map(plainName), block: readLines(always).map(plainName) }; }),
     card(opened, admin, "DNS interception", "DNS interception", [
       field("Intercept DNS queries to other servers", answers, { where: "dns.intercept.enabled", help: "Some devices and apps use a DNS server of their own, so ad blocking and local names do not work for them. With this on, the router answers those queries itself (port 53). DNS over TLS or HTTPS is not affected. Leave out a recursive resolver of your own, under Advanced options." }),

@@ -624,6 +624,27 @@ def test_a_local_record_comes_before_all_lists(tmp_path, raw, on):
     assert Place(tmp_path, raw).list.why("x.a.mine.example") == {"by": "record", "name": "*.a.mine.example"}
 
 
+def test_what_the_router_needs_from_the_internet_is_never_blocked(tmp_path, raw):
+    """A list may name anything, also by mistake."""
+    raw["dns"]["blocking"] = {"block": ["deb.debian.org"]}
+    raw["dns_provider"] = {"service": "cloudflare"}
+    raw["attackers"] = {"link": "https://list.example.com/all.txt", "dshield": False}
+    raw["time"] = {"servers": ["ntp.example.com"]}
+    raw["email"] = {"enabled": True, "provider": "smtp.example.com:587"}
+    place = Place(tmp_path, raw)
+    hosts = ["deb.debian.org", "api.cloudflare.com", "list.example.com", "www.spamhaus.org", "ntp.example.com"]
+    hosts.append("smtp.example.com")
+    assert {place.list.why(name)["by"] for name in hosts} == {"always"}
+    assert place.list.why("feeds.dshield.org")["by"] is None  # it is not asked
+    allowed = generate.files(settings.check(raw), "a")[dns.ALLOW_FILE]
+    assert all(f"\n{name} CNAME rpz-passthru.\n" in allowed for name in hosts)
+
+
+def test_a_host_without_a_dot_does_not_allow_everything_below_its_name(raw):
+    raw["email"] = {"enabled": True, "provider": "cloud:587"}
+    assert "cloud" not in dns.always_allowed(settings.check(raw))
+
+
 def test_without_the_list_only_the_names_of_ones_own_are_blocked(tmp_path, raw):
     raw["dns"]["blocking"] = {"enabled": False, "allow": ["good.mine.example"], "block": ["mine.example"]}
     place = Place(tmp_path, raw)

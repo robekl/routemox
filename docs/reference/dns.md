@@ -12,7 +12,9 @@ answers that such a name does not exist (NXDOMAIN). It is on after the installat
 - **Not blocked:** ads that come from the same name as the web page around them, and anything for a device that asks another DNS server
   (see ["DNS interception"](#dns-interception)).
 - **Your own entries** (`dns.blocking.allow` and `block`) also count for all subdomains. The first match wins: names that Routemox needs
-  itself (the local domain, the reverse zones and the host of the list), names you allow, names you block, the list.
+  itself, names you allow, names you block, the list.
+- **What Routemox needs itself is never blocked:** the local domain, the reverse zones, and the servers that it asks, such as those for the
+  time, updates, lists and email.
 - **Names you block stay blocked without the list,** while ad blocking is off. The router then does not download the list.
 - **"Is a name blocked?"** on the web page says which list or setting blocks a name, and has a button to allow it. It also asks the DNS
   server, because a name that is on no list can be a CNAME of one that is.

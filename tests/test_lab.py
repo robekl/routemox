@@ -5,6 +5,7 @@ import re
 import runpy
 import subprocess
 import sys
+from unittest import mock
 
 import pytest
 
@@ -62,7 +63,9 @@ def test_every_call_of_the_install_script_that_changes_routers_names_them():
 
 def test_making_a_router_again_is_refused_beside_real_ones(monkeypatch):
     monkeypatch.syspath_prepend(str(plan.SOURCE / "lab"))
-    again = runpy.run_path(str(plan.SOURCE / "lab/again.py"))
+    with mock.patch.dict(sys.modules):  # other tests may have found the folder under the name of the file lab/lab.py
+        sys.modules.pop("lab", None)
+        again = runpy.run_path(str(plan.SOURCE / "lab/again.py"))
     known = again["main"].__globals__
     known.update(strangers=lambda: {1020: "one"}, mine=lambda: {"other": "two"}, Lab=lambda _: pytest.fail("it began"))
     monkeypatch.setattr(sys, "argv", ["again.py", "two", "b"])

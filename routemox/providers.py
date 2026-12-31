@@ -15,7 +15,7 @@ import ipaddress
 import json
 import urllib.parse
 
-from routemox import release
+from routemox import connect, release
 
 SECONDS = 10
 LONGEST = 1_000_000  # bytes of an answer
@@ -58,7 +58,7 @@ def opener():
             return None  # it is then an error with its status
 
     # Without the proxies of the environment. The server's certificate is always checked (ssl, "create_default_context")
-    return urllib.request.build_opener(NoRedirect, urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener(NoRedirect, connect.handler(), urllib.request.ProxyHandler({}))
 
 
 def fetch(url, headers=None, body=None, method=None):

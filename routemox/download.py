@@ -4,6 +4,8 @@ import http.client
 import time
 import urllib.request
 
+from routemox.connect import handler
+
 FETCH_SECONDS = 120  # for the whole download
 
 
@@ -22,7 +24,7 @@ class OnlyPrivate(urllib.request.HTTPRedirectHandler):
 
 
 def opened(request):
-    return urllib.request.build_opener(OnlyPrivate).open(request, timeout=30)
+    return urllib.request.build_opener(OnlyPrivate, handler()).open(request, timeout=30)
 
 
 def fetch(url, largest, clock=time.monotonic):

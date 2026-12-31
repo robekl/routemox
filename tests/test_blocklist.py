@@ -578,7 +578,10 @@ def test_a_list_can_be_sent_elsewhere_but_only_over_https(monkeypatch, scheme, p
             return says(request, 200, b"a CNAME .")
         return says(request, 302, b"", Location=f"{scheme}://small.example/list")
 
-    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", sent_on)
+    class Handler(urllib.request.HTTPSHandler):
+        https_open = sent_on
+
+    monkeypatch.setattr(download, "handler", lambda: Handler)
     monkeypatch.setattr(urllib.request.HTTPHandler, "http_open", sent_on)
     with pytest.raises(Useless, match=problem) if problem else contextlib.nullcontext():
         assert blocklist.fetch() == "a CNAME ."

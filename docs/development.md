@@ -131,6 +131,7 @@ There is no build step. The web page is plain HTML, CSS and JavaScript.
 | `routemox/acme.py`, `lookup.py` | The certificate from Let's Encrypt, and DNS questions to a domain's own servers |
 | `routemox/wireguard.py` | The VPN server: its interface, its key, and new devices |
 | `routemox/public_name.py`, `providers.py` | Dynamic DNS, and what each DNS provider wants to be asked |
+| `routemox/download.py`, `connect.py` | Getting lists over HTTPS, and connections that do not wait for broken IPv6 |
 | `routemox/offsite.py` | The copy of the settings on another machine |
 | `routemox/link.py` | What the two routers ask each other, over SSH |
 | `routemox/__main__.py`, `setup.py` | The command `routemox`, and putting the generated files in place |

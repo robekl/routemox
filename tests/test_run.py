@@ -266,7 +266,22 @@ def test_a_step_that_can_go_on_by_itself_keeps_the_lock_until_it_has_ended(alone
     for where, whole in (("here", False), ("here", True), ("there", False)):
         with (tmp_path / "log").open("wb") as log:
             assert alone.run(plan.Step(where, "", ("true",), whole=whole), log)
-    assert seen == [("true",), ("flock", "-s", "-o", run.STEPS, "true"), ("sh", "-c", f"flock -s -o {run.STEPS} true")]
+    there = f"umask 022; flock -s -o {run.STEPS} true"
+    assert seen == [("true",), ("flock", "-s", "-o", run.STEPS, "true"), ("sh", "-c", there)]
+
+
+@pytest.mark.parametrize("where", ["here", "there"])
+def test_what_a_step_makes_can_be_opened_by_others_whatever_umask_the_person_has(alone, tmp_path, where):
+    if where == "there":  # a sign-in there begins with the umask of that host
+        alone.prefixes["there"] = ("sh", "-c", 'umask 077; eval "$1"', "sh")
+    before = os.umask(0o077)
+    try:
+        with (tmp_path / "log").open("wb") as log:
+            assert alone.run(plan.Step(where, "", ("mkdir", str(tmp_path / "first"))), log)
+        alone.output(where, ("mkdir", str(tmp_path / "second")))
+    finally:
+        os.umask(before)
+    assert [(tmp_path / name).stat().st_mode & 0o777 for name in ("first", "second")] == [0o755] * 2
 
 
 @pytest.mark.parametrize("handler, apart", [(signal.default_int_handler, False), (lambda *_: None, True)])

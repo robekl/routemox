@@ -45,6 +45,9 @@ flock -u 8
 echo "$0" >{LOCK}
 echo held
 while read -r -t {SILENT_SECONDS} _; do :; done"""
+# Whatever the person's own shell has: with 077, Proxmox makes a folder that the unprivileged container cannot open, and
+# `pct create` fails (measured in December 2026).
+UMASK = 0o022
 ALIVE = ("-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2")  # ssh notices before the other host lets go
 
 
@@ -126,7 +129,7 @@ class Hosts:
     def command(self, host, command):
         # ssh passes one line to the shell at the other end
         prefix = self.prefixes[host]
-        return (*prefix, shlex.join(command)) if prefix else tuple(command)
+        return (*prefix, f"umask {UMASK:03o}; {shlex.join(command)}") if prefix else tuple(command)
 
     def alone_still(self):
         """A lock can end early: a connection broke, or this script was stopped with Ctrl+Z for a while."""
@@ -149,6 +152,7 @@ class Hosts:
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            umask=UMASK,
         ) as process:
             self.running[process] = step
             if self.stopping:  # Ctrl+C came while it was being started
@@ -175,6 +179,11 @@ class Hosts:
 
     def output(self, host, command):
         done = subprocess.run(
-            self.command(host, command), stdout=subprocess.PIPE, check=True, stdin=subprocess.DEVNULL, **apart()
+            self.command(host, command),
+            stdout=subprocess.PIPE,
+            check=True,
+            stdin=subprocess.DEVNULL,
+            umask=UMASK,
+            **apart(),
         )
         return done.stdout.decode(errors="replace")

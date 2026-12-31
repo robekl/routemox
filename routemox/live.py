@@ -141,8 +141,12 @@ def changed(state, site):
                 announce(site, recall_json("prefixes.json"))
             except OSError as error:  # a full disk. The internet matters more, and the watch service tries again
                 print(f"announcements: {error}", flush=True)
-        complete = True
-        for command in commands(state == ACTIVE, site):
+        # keepalived makes no router active whose firewall is not loaded (health.py). But that check runs every other
+        # second, and without a firewall the internet side must not come up even for that long.
+        complete = state != ACTIVE or not health.failures({"firewall": health.firewall})
+        if not complete:
+            print("the firewall is not loaded, so the internet side stays down", flush=True)
+        for command in commands(state == ACTIVE, site) if complete else ():
             result = run(*command, seconds=CHANGE_SECONDS)
             if result.returncode != 0:
                 print(f"{' '.join(command)}: {result.stderr.strip()}", flush=True)

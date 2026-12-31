@@ -52,6 +52,7 @@ So at least one network must have internet access.
 ### Health check
 
 Every 2 seconds, each router checks that its firewall is loaded, that its DNS server answers, and that its DHCP server runs.
+A router that becomes active looks at its firewall once more before it brings up the WAN.
 
 - After two failures in a row, the active router hands over, if the other router is well.
 - If both routers have a fault, for example after a bad update, the active router stays active: a router without DHCP or DNS is better than

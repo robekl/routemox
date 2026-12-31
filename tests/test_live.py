@@ -599,6 +599,32 @@ def test_what_did_not_work_is_done_again(site, calls):
     assert calls.count(("networkctl", "up", "wan")) == 1
 
 
+def test_the_internet_side_stays_down_until_the_firewall_is_loaded(site, calls, monkeypatch):
+    monkeypatch.setattr(live.health, "firewall", lambda: False)
+    live.changed("MASTER", site)
+    assert calls == []
+    monkeypatch.setattr(live.health, "firewall", lambda: True)
+    watch = live.Watch("a", site)
+    calls.says["ip"] = f"1: gw0 inet {site.networks['home'].gateway}/24 scope global gw0"
+    for now in range(1000, 1010):  # the watch service does what is missing
+        watch.look_after_truth("MASTER", now)
+    assert ("networkctl", "up", "wan") in calls
+
+
+def test_a_firewall_that_does_not_answer_counts_as_missing(monkeypatch):
+    def hang(*_, timeout, **__):
+        raise live.health.subprocess.TimeoutExpired("nft", timeout)
+
+    monkeypatch.setattr(live.health.subprocess, "run", hang)
+    assert live.health.firewall() is False
+
+
+def test_without_a_firewall_the_internet_side_can_still_be_taken_down(site, calls, monkeypatch):
+    monkeypatch.setattr(live.health, "firewall", lambda: False)
+    live.changed("BACKUP", site)
+    assert ("networkctl", "down", "wan") in calls
+
+
 @pytest.mark.parametrize(("role", "has_gateway"), [("MASTER", False), ("BACKUP", True)])
 def test_what_keepalived_really_does_wins_over_what_it_said(site, calls, role, has_gateway):
     """Two of its messages can overtake each other."""

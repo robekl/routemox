@@ -19,6 +19,7 @@ from pathlib import Path
 FACTS = Path("/etc/routemox/live.json")
 KEA = "/run/kea/kea4-ctrl-socket"
 SECONDS = 1.0
+NFT_SECONDS = 5
 PARTNER = Path("/run/routemox/partner.json")
 FORCED = Path("/run/routemox/forced")  # see `choose` in live.py
 LOADING = "/run/routemox/dns-loading"
@@ -27,7 +28,12 @@ FRESH_SECONDS = 3  # the same as in handover.py, checked by a test
 
 
 def firewall():
-    done = subprocess.run(("/usr/sbin/nft", "list", "tables"), capture_output=True, text=True, check=False)
+    try:
+        done = subprocess.run(
+            ("/usr/sbin/nft", "list", "tables"), capture_output=True, text=True, check=False, timeout=NFT_SECONDS
+        )
+    except subprocess.TimeoutExpired:  # a change of the role waits for this answer
+        return False
     return "table inet routemox" in done.stdout.splitlines()
 
 

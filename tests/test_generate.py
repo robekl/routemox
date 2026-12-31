@@ -451,6 +451,78 @@ def test_the_page_listens_as_chosen(raw, router, https, http):
     assert any(w and w[0] == "ssl_certificate" for w in words) is https
 
 
+def server_for(text, port, host):
+    """The part of nginx's file that answers for this name (ngx_http_core_module, "server_name"): the name itself, then
+    one that begins with a dot or "*.", then the expressions, or else the default."""
+    parts = [part for part in text.split("server {")[1:] if re.search(rf"^  listen {port}[ ;]", part, re.M)]
+    known = [(name.strip('"'), part) for part in parts for name in re.findall(r"^  server_name (.*);$", part, re.M)]
+    for fits in (
+        lambda name: name in (host, f".{host}"),
+        lambda name: name[:2] == "*." and host.endswith(name[1:]) or name[0] == "." and host.endswith(name),
+        lambda name: name[0] == "~" and re.search(name[1:], host),
+    ):
+        if found := [part for name, part in known if fits(name)]:
+            assert len(found) == 1, "nginx would ignore one of them"
+            return found[0]
+    return next(part for part in parts if re.search(rf"^  listen {port} .*default_server;", part, re.M))
+
+
+def test_over_http_the_page_answers_only_under_names_that_nobody_else_can_point_at_it(raw):
+    """A web page elsewhere could give its own name the address of the router (DNS rebinding). Over HTTPS, the browser
+    compares the name with the certificate, so any name may be used, such as one in a certificate of one's own."""
+    raw["web_page"] = {"http": {"enabled": True}}
+    raw["dns"]["names"] = [
+        {"name": "router.example.com", "address": "10.10.10.1"},
+        {"name": "six.example.com", "address": "fd12:3456:789a:a::1"},
+        {"name": "*.lab.example.com", "address": "10.10.10.2"},
+        {"name": "nas.example.com", "address": "10.10.10.9"},
+    ]
+    site = load(raw)
+    assert str(site.networks["home"].gateway_ipv6) == "fd12:3456:789a:a::1"
+    text = generate.files(site, "a")["/etc/nginx/conf.d/routemox.conf"]
+    ours = ["10.10.10.1", "[fd12:3456:789a::1]", "routemox", "localhost", f"routemox-a.{site.domain}", site.domain]
+    ours += [
+        "routemox.tail1234.ts.net",
+        "router.example.com",
+        "six.example.com",
+        "lab.example.com",
+        "a.lab.example.com",
+    ]
+    others = [
+        "evil.example",
+        "nas.example.com",
+        "10.10.10.1.evil.example",
+        f"{site.domain}.evil.example",
+        "ts.net.evil",
+    ]
+    for host in ours + others:
+        there = server_for(text, 80, host)
+        assert ("return 421" in there, "proxy_pass" in there) == (host in others, host in ours), host
+        assert "proxy_pass" in server_for(text, 443, host), host
+
+
+def test_the_longest_name_fits_into_the_table_of_nginx(files):
+    """Each takes its length and up to 19 bytes more (ngx_hash.h), and must fit into one bucket."""
+    size = re.search(r"^server_names_hash_bucket_size (\d+);$", files["/etc/nginx/conf.d/routemox.conf"], re.M)
+    assert int(size[1]) >= 253 + 19
+
+
+def test_without_http_no_name_is_refused(raw):
+    text = generate.files(load(raw), "a")["/etc/nginx/conf.d/routemox.conf"]
+    assert "return 421" not in text and "server_name " not in text
+
+
+@pytest.mark.parametrize("http", [False, True])
+def test_a_page_named_like_the_local_domain_keeps_its_certificate(raw, http):
+    raw |= {"domain": "home.example.org", "dns_provider": {"service": "cloudflare"}}
+    certificate = {"certificate": "lets-encrypt", "name": "home.example.org", "terms_accepted": True}
+    raw["web_page"] = {"http": {"enabled": http}, "https": certificate}
+    text = generate.files(load(raw), "a")["/etc/nginx/conf.d/routemox.conf"]
+    for port in (443, 80)[: 1 + http]:
+        assert "lets-encrypt.pem" in server_for(text, port, "home.example.org")
+        assert "lets-encrypt.pem" not in server_for(text, port, "routemox-a.home.example.org")
+
+
 def test_signing_in_is_limited_for_each_device(files):
     lines = [line.strip(" ;").split() for line in files["/etc/nginx/conf.d/routemox.conf"].splitlines()]
     zone = next(w for w in lines if w and w[0] == "limit_req_zone")

@@ -179,7 +179,8 @@ def test_only_its_name_gets_it_and_everything_else_the_built_in_one():
     """A browser may trust the built-in one already, and at an address no other could be right."""
     text = generate.files(load(with_certificate()), "a")["/etc/nginx/conf.d/routemox.conf"]
     first, second = text.split("server {")[1:]
-    assert "server_name _;" in first and "tls/built-in.crt;" in first and "lets-encrypt" not in first
+    assert "443 ssl default_server;" in first and "default_server" not in second
+    assert PAGE not in first and "tls/built-in.crt;" in first and "lets-encrypt" not in first
     assert f"server_name {PAGE};" in second and second.count("tls/lets-encrypt.pem;") == 2
     assert "location = /api/sign-in {" in second and "limit_req zone=sign_in " in second
     assert "lets-encrypt" not in generate.files(load(SITE), "a")["/etc/nginx/conf.d/routemox.conf"]

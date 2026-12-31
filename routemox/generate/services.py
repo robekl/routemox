@@ -7,7 +7,7 @@ from routemox import mdns
 from routemox.generate.common import GATEWAY_LINK_LOCAL, HEADER, WAN, hostname, lines, link_local
 from routemox.machine import COMMAND
 from routemox.ondemand import CONTROL_SOCKET, WEB_SOCKET
-from routemox.settings import other
+from routemox.settings import ROUTERS, other
 
 MAPPING_TABLE = "routemox_mapping"
 EMAIL_LOGIN = "/etc/routemox/secrets/email-login"
@@ -176,6 +176,23 @@ WEB_UNIT = HEADER + lines(
 )
 
 
+def page_names(settings):
+    """Under which names the page answers over HTTP, as nginx's server_name takes them. A web page somewhere else can
+    give its own name the address of this router (DNS rebinding), and the browser then lets it read what the router
+    answers. An address, a name without a dot, and a name in the local domain cannot be such a name.
+
+    Over HTTPS, the browser itself stops that: the certificate must be for the name (RFC 9110, section 4.3.4)."""
+    routers = {str(a) for n in settings.places.values() for a in (n.gateway, *map(n.router, ROUTERS))}
+    routers |= {str(a) for n in settings.ipv6_networks for a in (n.gateway_ipv6, *map(n.router_ipv6, ROUTERS))}
+    # a local record of one's own that leads here. The page with a certificate of its own has a server of its own, below
+    own = [name.removeprefix("*") for name, a in settings.dns_names if "." in name and str(a) in routers]
+    # Tailscale gives a name below ts.net only to its own addresses
+    known = ('"~^[0-9.]+$"', '"~^\\[[0-9a-f:.]+\\]$"', '"~^[a-z0-9-]+$"', f".{settings.domain}", ".ts.net", *own)
+    # that name has a server of its own. ".a" is "a" and "*.a" together
+    known = (f"*{name}" if name == f".{settings.page_name}" else name for name in known)
+    return tuple(dict.fromkeys(name for name in known if name != settings.page_name))
+
+
 def nginx(settings):
     """nginx answers devices and passes requests to the Python server over a socket. The firewall decides which networks
     can reach it."""
@@ -184,18 +201,24 @@ def nginx(settings):
         # because one device can have any number of IPv6 addresses.
         "limit_req_zone $binary_remote_addr zone=sign_in:1m rate=30r/m;",
         "limit_req_zone everyone zone=sign_in_all:1m rate=120r/m;",
-        "server {",
-        "  server_name _;",
+        # A name has up to 253 characters, and nginx needs up to 19 bytes more for each (ngx_hash.h). What it takes by
+        # itself depends on the processor, and with less it does not start
+        "server_names_hash_bucket_size 512;",
     ]
-    if settings.http:
-        out += ["  listen 80;", "  listen [::]:80;"]
     own = settings.certificate if settings.certificate == "custom" else "built-in"
+
+    everywhere = ("", "[::]:")
+    if settings.http:
+        # For every other name: 421, "Misdirected Request" (RFC 9110, section 15.5.20)
+        out += ["server {", *(f"  listen {at}80 default_server;" for at in everywhere), "  default_type text/plain;"]
+        out += ['  return 421 "This is not a name of this router. Use its address, or a local DNS record.\\n";', "}"]
+    out += ["server {"]
+    if settings.http:
+        out += [*(f"  listen {at}80;" for at in everywhere), *(f"  server_name {n};" for n in page_names(settings))]
     if settings.https:
+        out += [f"  listen {at}443 ssl default_server;" for at in everywhere]
         out += [
-            "  listen 443 ssl;",
-            "  listen [::]:443 ssl;",
-            f"  ssl_certificate /etc/routemox/tls/{own}.crt;",
-            f"  ssl_certificate_key /etc/routemox/tls/{own}.key;",
+            f"  ssl_certificate{end} /etc/routemox/tls/{own}.{kind};" for end, kind in (("", "crt"), ("_key", "key"))
         ]
     passes = [
         "  client_max_body_size 1m;",
@@ -221,6 +244,7 @@ def nginx(settings):
         out += [
             "server {",
             f"  server_name {settings.page_name};",
+            *(["  listen 80;", "  listen [::]:80;"] if settings.http else []),
             "  listen 443 ssl;",
             "  listen [::]:443 ssl;",
             f"  ssl_certificate /etc/routemox/{LETS_ENCRYPT_FILE};",

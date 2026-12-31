@@ -10,9 +10,11 @@ On after the installation, over HTTPS. The page runs on both routers, and the ga
 
 - **Only devices in the VLANs you choose,** and devices in your Tailscale account while Tailscale is on. The firewall never accepts
   connections to the page from the internet.
-- **It answers under every host name.** While HTTP is on, a website that somebody at home opens could reach the sign-in page through a name
-  of its own (DNS rebinding) and try passwords there. It cannot use open sessions, and the router's own DNS does not pass on such names.
-  With HTTPS, the browser warns about the wrong name.
+- **Over HTTP, it answers only under names that lead here for sure:** its addresses, names without a dot, names in the local domain, the
+  Tailscale name, the name of a certificate from Let's Encrypt, and [local DNS records](dns.md) that you made for its addresses. Under any other
+  name it shows an error (421). Otherwise a website that somebody at home opens could reach the sign-in page through a name of its own (DNS
+  rebinding) and try passwords there. If you use a reverse proxy or a name in a public DNS server, make a local DNS record for that name too.
+- **Over HTTPS, it answers under every name,** because browsers compare the name with the certificate themselves.
 
 ### HTTPS and certificates
 

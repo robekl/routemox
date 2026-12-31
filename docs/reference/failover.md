@@ -189,8 +189,18 @@ install script refuses a first network in `10.255.0.0/16`. The link carries, and
 - **A report every second:** the router's role, its failed checks, its internet access, its settings, the state of the sync, and the
   delegated prefix.
 
-**Only the two routers may be on the sync link.** SSH is encrypted and checks who is there; the rest is not. Whoever can send in the sync VLAN
-can take the active role away from a router, change leases, or bring in connection states that count after a failover.
+**The report of every second is sealed** with the key of the pair (HMAC). So nobody else can make one, change one, or send an old one again
+while the other router runs. Setting the clock of a host changes nothing about that. Three limits:
+
+- After 10 seconds without a sealed report, one without a seal counts, because the other router may have an older version.
+- If a router starts while its clock is behind, the other one hears it again after 10 seconds. The gateway addresses do not wait for these
+  reports, so that causes no failover.
+- If a router once ran after a start with its clock ahead, somebody on the sync link who recorded a report then can send it again later. That
+  keeps the real reports from counting for 10 seconds each time.
+
+**Only the two routers may be on the sync link.** SSH is encrypted and checks who is there. The copies of leases and connection states are not,
+so whoever can send in the sync VLAN can change leases, or bring in connection states that count after a failover. While one router is off, they
+can also pose as that router.
 ["What you need"](../install.md#what-you-need) says how to keep others out.
 
 **The two routers trust each other completely.** Whoever controls one router can read the other router's certificate key, SSH host key, email

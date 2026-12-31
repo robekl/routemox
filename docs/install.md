@@ -63,7 +63,7 @@ traffic between your networks. Devices keep their addresses.
   - The switch ports must carry your networks' VLANs.
   - Other containers and virtual machines on this bridge should each have a VLAN ID in Proxmox: that of their network, or `1` for the
     network without a VLAN ID. With none, Proxmox lets them send in every VLAN, also in the sync VLAN and the modem's.
-- **With two routers, a sync link that nothing else can reach.** Whoever can send in it can pose as one of the two routers.
+- **With two routers, a sync link that nothing else can reach.** Whoever can send in it can change DHCP leases, and pose as a router that is off.
   - Both routers on one host: a bridge of its own without a network port is best. Make it in Proxmox under Network and leave "Bridge ports" empty.
   - Two hosts: only the ports of the two hosts may carry the sync VLAN. Many small switches without settings pass every VLAN to every port.
     Then use a bridge of its own for the sync link, with a cable from host to host.

@@ -188,6 +188,40 @@ def test_nonsense_from_the_other_router_is_ignored(pair, monkeypatch, words):
     assert (heard, watches["a"].news) == ({"role": "BACKUP"}, ["last"])
 
 
+def test_the_routers_seal_what_they_tell_and_ask_for_it(pair, monkeypatch, tmp_path):
+    watches, sockets = pair
+    monkeypatch.setattr(type(watches["a"].site), "sync_address", lambda *_: "127.0.0.1")
+    monkeypatch.setattr(live, "HEARTBEAT_PORT", sockets["a"][1])
+    (tmp_path / "key").write_bytes(b"the key of the pair")
+    for watch in watches.values():
+        watch.seal.file = tmp_path / "key"
+
+    def roles():
+        """What router a hears, until the events that end each try have come"""
+        watches["b"].tell({"events": ["last"]})
+        found, end = [], time.monotonic() + 5
+        while watches["a"].news != ["last"] and time.monotonic() < end:
+            found.append(watches["a"].listen())
+            time.sleep(0.01)
+        watches["a"].news = None
+        return [f["role"] for f in found if f]
+
+    watches["b"].tell({"role": "MASTER"})
+    assert roles() == ["MASTER"]
+    for text in (b'{"role": "BACKUP"}', b'{"seal": "\\ud800"}', b"[" * 9000):
+        watches["b"].socket.sendto(text, sockets["a"])
+    assert roles() == []
+
+
+def test_a_new_run_knows_the_last_report(site, monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(live, "RUN", tmp_path)
+    monkeypatch.setattr(live.seal.Seal, "go_on", lambda _, last, now: asked.append((last, now)))
+    live.Watch("a", site)
+    [(last, now)] = asked
+    assert last == tmp_path / "partner.json" and abs(time.monotonic() - now) < 60
+
+
 def test_a_long_report_arrives_whole(pair, monkeypatch):
     """A later version may have more to say. macOS sends no more than 9,216 bytes in one packet."""
     watches, sockets = pair

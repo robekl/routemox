@@ -122,7 +122,7 @@ There is no build step. The web page is plain HTML, CSS and JavaScript.
 | `routemox/settings.py` | Reads and checks the settings file, and holds the table of defaults |
 | `routemox/generate/` | Makes every program's configuration from the settings |
 | `routemox/change.py`, `apply.py`, `history.py`, `effects.py` | Trying a change on both routers, confirming it, undoing it, and what a preview says about it |
-| `routemox/live.py`, `health.py`, `handover.py`, `apart.py`, `maintenance.py`, `stale.py` | Watching the routers, failover, maintenance mode, and restarts after updates |
+| `routemox/live.py`, `health.py`, `handover.py`, `apart.py`, `seal.py`, `maintenance.py`, `stale.py` | Watching the routers, failover, maintenance mode, and restarts after updates |
 | `routemox/names.py`, `blocklist.py`, `mdns.py` | DNS names for DHCP clients, the DNS blacklist, and mDNS between networks |
 | `routemox/attackers.py` | The lists of known attackers |
 | `routemox/blocked.py`, `wake.py` | Devices that may not use the internet, and Wake-on-LAN |

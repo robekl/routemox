@@ -31,6 +31,7 @@ from routemox import (
     public_name,
     reach,
     release,
+    seal,
     settings,
     stale,
 )
@@ -246,6 +247,8 @@ class Watch:
         self.meter = metrics.Meter(read_json(RUN / "metrics.json", None))
         self.wrong_since = None
         self.rival = apart.Rival(router)
+        self.seal = seal.Seal()
+        self.seal.go_on(RUN / "partner.json", time.monotonic())
         self.both = None  # {"since", "reach"} while both are active
         self.given_up = None  # see apart.may_return
         self.returned = None  # {"at", "why", "vain"}: the last time it came back after giving up
@@ -294,11 +297,8 @@ class Watch:
                 data, sender = self.socket.recvfrom(65535)  # as long as a UDP packet can be
                 if sender[0] != str(self.site.sync_address(self.partner)):
                     continue
-                try:
-                    message = json.loads(data)
-                except ValueError:
-                    continue
-                if not isinstance(message, dict):
+                message = self.seal.open(data, time.monotonic())
+                if message is None:
                     continue
                 if isinstance(message.get("events"), list):
                     self.news = message["events"]
@@ -312,7 +312,7 @@ class Watch:
     def tell(self, message):
         try:
             address = str(self.site.sync_address(self.partner)), HEARTBEAT_PORT
-            self.socket.sendto(json.dumps(message).encode(), address)
+            self.socket.sendto(self.seal.pack(message, time.monotonic()), address)
         except OSError:
             pass  # the link is down; the other router notices the silence
 

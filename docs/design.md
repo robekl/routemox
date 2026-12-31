@@ -84,7 +84,7 @@ break the connection for both. So they look for each other in several ways, and 
   so protect it like the router.
 
 Three limits come from the design. The two routers trust each other completely, so whoever controls one of them controls both. The containers share the kernel of the Proxmox host; the [README](../README.md#what-sharing-the-kernel-means)
-explains what that means. And whoever can send on the sync link can pose as one of the routers, so the
+explains what that means. And whoever can send on the sync link can change DHCP leases there, and pose as a router that is off, so the
 [install guide](install.md#what-you-need) says how to keep others off it. See [Firewall](reference/firewall.md) and
 [Remote access](reference/remote-access.md).
 

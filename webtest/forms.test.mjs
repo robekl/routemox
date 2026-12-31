@@ -634,6 +634,16 @@ test("time comes from the usual servers or from one's own", async (t) => {
   close();
 });
 
+test("which networks may send email is chosen, and refused, in the same form", async (t) => {
+  const { root, close } = await visit(t, "services"), chosen = root.querySelector("[data-where='networks']"), form = chosen.closest("form");
+  assert.equal(form, root.querySelector("[data-where='email.enabled']").closest("form"));
+  answers.change = { problems: [{ where: "networks", code: "none-has-email" }] };
+  await save(form);
+  delete answers.change;
+  assert.deepEqual([form.querySelector(".problems").childElementCount, [...chosen.children].find((c) => c.matches(".problem")).hidden], [0, false]);
+  close();
+});
+
 test("a login for email is sent only when one was typed", async (t) => {
   const { root, close } = await visit(t, "services");
   const form = root.querySelector("[data-where='email.provider']").closest("form"), [user, password] = form.querySelectorAll("input").slice(1, 3);

@@ -25,6 +25,7 @@ function listState(on, { loaded, names, at, problem }) {
 // Email from the routers and from devices inside goes through the same provider.
 function emailCard(opened, admin) {
   const { email } = opened.settings, { alerts } = email, provider = input(email.provider, { placeholder: "smtp.example.com:587" }), user = input(""), password = input("", { type: "password", autocomplete: "new-password" });
+  const networks = Object.entries(opened.settings.networks).map(([name, n]) => [name, check(n.email)]);
   const devices = check(email.enabled), on = check(alerts.enabled), to = input(alerts.to.join(", "), { type: "email", multiple: true, placeholder: "you@example.com" }), sender = input(alerts.sender, { type: "email" });
   const toField = field("Send alerts to", to, { where: "email.alerts.to", help: "Several addresses with commas between them." });
   const events = FACTS.alert_events.map((name) => [name, check(alerts.events.includes(name), { value: name })]);
@@ -42,13 +43,15 @@ function emailCard(opened, admin) {
     field("Provider’s server", provider, { where: "email.provider", help: "The server’s name, a colon, and the port: 587 or 465. TLS is always used." }),
     field("User name", user), field("Password", password),
     h("p", { class: "quiet" }, opened.has["email-login"] ? "A login is saved. Leave both empty to keep it." : "Many providers need a separate app password for this."),
-    field("Send email for devices inside", devices, { where: "email.enabled", help: "Devices use the router’s address as SMTP server, port 25, without a login. Choose which networks may do so under Networks." }),
+    field("Send email for devices inside", devices, { where: "email.enabled", help: "Devices use the router’s address as SMTP server, port 25, without a login." }),
+    group("Networks that may send email", "networks", networks.map(([name, c]) => field(name, c, { where: `networks.${name}.email` })), { help: "This choice counts only while “Send email for devices inside” is on. The page Networks has it too." }),
     field("Send email alerts", on, { where: "email.alerts.enabled", help: `The routers tell you when one takes over, when internet access was lost, and when something has a fault. Each router sends what it noticed itself, at most ${FACTS.alerts_per_hour} messages an hour.` }),
     toField,
     alerts.enabled && admin && h("div", { class: "buttons" }, test), said,
     advanced(group("Send alerts about", "email.alerts.events", events.map(([name, c]) => field(name === "device" ? "New devices" : GROUPS[name], c)), { usual: true, help: "“Routers” means that one started, stopped, or no longer answered the other one." }),
       field("Sender’s address", sender, { where: "email.alerts.sender", none: "Found from the login", help: "Some providers accept only addresses that belong to your account. Left empty, it is the user name if that is an address, and otherwise the first address that alerts go to." })),
   ], (d) => {
+    for (const [name, c] of networks) d.networks[name].email = c.checked;
     const { sender: _, ...rest } = d.email.alerts;
     d.email = { ...d.email, enabled: devices.checked, ...(provider.value.trim() && { provider: provider.value.trim() }),
       alerts: { ...rest, enabled: on.checked, to: to.value.split(/[\s,;]+/).filter(Boolean), events: events.filter(([, c]) => c.checked).map(([name]) => name), ...(sender.value.trim() && { sender: sender.value.trim() }) } };

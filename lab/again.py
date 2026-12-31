@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cables  # noqa: E402
 from cables import Lab, Traffic, say  # noqa: E402
 from drill import HOME, PROVIDER, ROUTERS, SERVER, pct, sh  # noqa: E402
-from names import ACTIVE, COMMAND, HOME_GATEWAY, HOME_NET, IDLE, INSIDE, mine  # noqa: E402
+from names import ACTIVE, COMMAND, HOME_GATEWAY, HOME_NET, IDLE, INSIDE, mine, strangers  # noqa: E402
 
 from routemox.installer import around  # noqa: E402
 
@@ -393,6 +393,9 @@ def main():
         sys.exit(__doc__)
     if sys.argv[1] != mine()["other"]:
         sys.exit("FAILED OTHER must be the second host in lab.json")
+    # Making a router again needs the questions of the install script, which looks at all routers of the cluster.
+    if others := strangers():
+        sys.exit(f"FAILED this cluster has other Routemox routers, and this test could change them: {others}")
     if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
         sys.exit("FAILED Ctrl+C is turned off here, as for a job that a script starts with &")
     os.environ["OTHER"] = sys.argv[1]

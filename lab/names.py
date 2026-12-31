@@ -16,16 +16,20 @@ the host:
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from routemox.handover import ACTIVE, IDLE  # noqa: E402, F401 - for the other lab scripts
+from routemox.installer.plan import TAG  # noqa: E402
 from routemox.machine import COMMAND  # noqa: E402
 
 MINE = Path.home() / ".config/routemox/lab.json"
 PROVIDER, HOME, GUEST = 9101, 9104, 9105
 ROUTERS = {"a": 9102, "b": 9103}
+# The install script finds every Routemox router in the cluster, the real ones too. Every call for the lab says these.
+OURS = tuple(word for number in ROUTERS.values() for word in ("--container", str(number)))
 WAN, INSIDE, SYNC = "rmx-wan", "rmx-in", "rmx-sync"
 WAN_MAC = "02:52:4d:58:00:01"
 SITE = "10.77"  # the first two numbers of every inside address
@@ -47,6 +51,17 @@ def mine():
         sys.exit(f"{MINE} is missing. What belongs in it is at the top of lab/names.py")
     except (ValueError, TypeError):  # TypeError: valid, but only a number or a word
         sys.exit(f"{MINE} is damaged. What belongs in it is at the top of lab/names.py")
+
+
+def strangers(nodes=Path("/etc/pve/nodes")):
+    """Routemox routers in this cluster that are not the lab's: {number: the host}"""
+    found = {}
+    for file in nodes.glob("*/lxc/*.conf"):
+        now = file.read_text().split("\n[")[0]  # what follows are snapshots
+        tags = next((line.split(":", 1)[1] for line in now.splitlines() if line.startswith("tags:")), "")
+        if TAG in re.split(r"[;,\s]+", tags) and int(file.stem) not in ROUTERS.values():
+            found[int(file.stem)] = file.parts[-3]
+    return found
 
 
 def answers(setup, mine):

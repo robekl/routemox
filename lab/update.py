@@ -28,7 +28,7 @@ import cables  # noqa: E402
 import outdated  # noqa: E402
 from cables import Lab, Traffic, say  # noqa: E402
 from drill import PROVIDER, ROUTERS, SERVER  # noqa: E402
-from names import COMMAND, IDLE  # noqa: E402
+from names import COMMAND, IDLE, OURS  # noqa: E402
 
 HERE = Path(__file__).resolve().parents[1]
 BREAK = {  # file, what is there, what it becomes
@@ -90,7 +90,7 @@ def back(lab, command, before, kind):
         say("lab: 1" in lab.inside(active, "cat /etc/routemox/site.yaml"), "a new setting is in use")
         lab.until(60, lab.in_step)
     began = time.time()
-    done = subprocess.run((command[0], "back", "--yes"), capture_output=True, text=True, check=False)
+    done = subprocess.run((command[0], "back", "--yes", *OURS), capture_output=True, text=True, check=False)
     print("".join(f"    {x}\n" for x in done.stdout.splitlines()[-30:]))
     say(done.returncode == 0, f"back: exit code {done.returncode} after {round(time.time() - began)} s")
     after = {r: lab.inside(r, "cat /opt/routemox/BUILD /opt/routemox/VERSION") for r in ROUTERS}
@@ -126,7 +126,7 @@ def main():
             traffic = Traffic(SECONDS[kind])
             traffic.mark(f"update: {kind}", 65 if kind == "internet" else 5)  # it waits 30 s for the internet
             began = time.time()
-            command = (str(new / "install"), "update", "--yes")
+            command = (str(new / "install"), "update", "--yes", *OURS)
             if kind == "cut":
                 cut(lab, command, before)
                 print(f"   it took {round(time.time() - began)} s until both had put themselves right")

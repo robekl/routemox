@@ -33,6 +33,10 @@ OTHER=NAME python3 -B lab/drill.py          # the same for the others, but not c
 python3 -B lab/hosts.py part NAME           # at the end, before `down`
 ```
 
+**Do your real routers run in the same cluster?** The install script finds every Routemox router there. So name the lab's two with
+`--container` whenever you run `./install` yourself with `connect`, `disconnect`, `update` or `back`. `update.py` does that. `again.py`
+refuses to run then. For `remote.py`, use a Tailscale account that has no real routers: both would offer the same service.
+
 For `cables.py`, `update.py` and `again.py`, write the second host's name behind the command, and then
 what to try: `python3 -B lab/cables.py NAME TEST`. The install script notes that your host is in a network
 that Routemox will not serve; that is right, because the lab does not touch it.

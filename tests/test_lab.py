@@ -33,6 +33,44 @@ def test_two_hosts_get_a_router_each(names):
     assert [p["host"] for p in answers(2, mine)["places"]] == ["pve1", "pve1"]
 
 
+def test_real_routers_in_the_same_cluster_are_noticed(tmp_path):
+    found = runpy.run_path(str(plan.SOURCE / "lab/names.py"))
+    a, b = found["ROUTERS"].values()
+    guests = {
+        ("one", a): "tags: routemox\n",
+        ("two", b): "tags: routemox\n",
+        ("one", 1020): "hostname: x\ntags: home;routemox\n",
+        ("two", 1021): "hostname: x\n\n[before]\ntags: routemox\n",  # only a snapshot has the tag
+        ("two", 1022): "tags: routemox-lab\n",
+    }
+    for (host, number), text in guests.items():
+        file = tmp_path / host / "lxc" / f"{number}.conf"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+    assert found["strangers"](tmp_path) == {1020: "one"}
+
+
+def test_every_call_of_the_install_script_that_changes_routers_names_them():
+    """Without that, a test could change the real routers of the same cluster."""
+    calls = []
+    for file in (plan.SOURCE / "lab").glob("*.py"):
+        text = file.read_text()
+        if "strangers()" not in text or file.name == "names.py":  # again.py refuses to run beside others
+            calls += re.findall(r'"(?:update|back|connect|disconnect)", "--yes"[^)]*\)', text)
+    assert calls and all("*OURS" in call for call in calls)
+
+
+def test_making_a_router_again_is_refused_beside_real_ones(monkeypatch):
+    monkeypatch.syspath_prepend(str(plan.SOURCE / "lab"))
+    again = runpy.run_path(str(plan.SOURCE / "lab/again.py"))
+    known = again["main"].__globals__
+    known.update(strangers=lambda: {1020: "one"}, mine=lambda: {"other": "two"}, Lab=lambda _: pytest.fail("it began"))
+    monkeypatch.setattr(sys, "argv", ["again.py", "two", "b"])
+    with pytest.raises(SystemExit) as refused:
+        again["main"]()
+    assert "1020" in str(refused.value)
+
+
 @pytest.mark.parametrize(
     "text",
     [

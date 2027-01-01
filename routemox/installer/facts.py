@@ -103,6 +103,18 @@ def bridges(own):
     return result
 
 
+def free_cards(own, folder=NET):
+    """Network ports that nothing uses yet: in no bridge, without an address, and no Wi-Fi."""
+    return [
+        card.name
+        for card in sorted(folder.iterdir())
+        if (card / "device").exists()
+        and not any((card / part).exists() for part in ("master", "wireless", "phy80211"))
+        and not any(card.glob("upper_*"))  # a VLAN card on top of it, for example
+        and not own.get(card.name)
+    ]
+
+
 def guest(text):
     """The live part of a container's or VM's configuration; snapshots follow it in sections of their own."""
     values = {}
@@ -177,6 +189,7 @@ def facts():
         "memory_mb": int(memory[1]) // 1024,
         "quorum": quorum(),
         "bridges": bridges(own),
+        "free_cards": free_cards(own),
         "addresses": own,
         "way_out": way_out(routes, cards, vlans),
         "vlan_cards": vlans,

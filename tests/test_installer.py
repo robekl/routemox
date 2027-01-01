@@ -1443,3 +1443,51 @@ def test_what_asks_for_debian_runs_and_says_one_word():
         code = host_facts.ONLINE.replace("deb.debian.org", name).replace("80", "1")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)  # noqa: S603
         assert done.stdout == said
+
+
+@pytest.mark.parametrize("free, code", [(["nic1"], "make-wan-bridge"), ([], "no-port-for-wan")])
+def test_a_host_with_one_bridge_is_told_what_to_do_next(free, code):
+    one = {"vmbr0": {"vlan_aware": False, "ports": {"nic0": True}, "addresses": ["192.0.2.9"]}}
+    answers, facts = answered("1", hosts=FakeHosts(one=host("one", bridges=one, free_cards=free)))
+    told = {p.code: p for p in plan.problems(answers, facts)}
+    assert told["not-separate"].stops and not told[code].stops
+    assert told[code].detail == ", ".join(free)
+
+
+def test_with_a_bridge_for_the_wan_nobody_is_told_to_make_one(every_setup):
+    assert not {"make-wan-bridge", "no-port-for-wan"} & {p.code for p in plan.problems(*every_setup)}
+
+
+def test_a_bridge_for_the_wan_that_is_there_is_named():
+    answers, facts = answered("1", *[""] * 6, "vmbr0", "-")
+    wrong = [replace(p, wan=p.inside) for p in answers.places]
+    told = {p.code: p.detail for p in plan.problems(replace(answers, places=tuple(wrong)), facts)}
+    assert told["other-wan-bridge"] == "vmbr1" and "no-port-for-wan" not in told
+
+
+@pytest.mark.parametrize("free, named", [(["nic1"], "nic1"), ([], "vmbr2")])
+def test_a_bridge_without_a_port_is_named_for_the_wan_only_if_no_port_is_free(free, named):
+    """It may be for the sync link, or for a network card that only the router sees."""
+    bridges = {
+        "vmbr0": {"vlan_aware": False, "ports": {"nic0": True}, "addresses": ["192.0.2.9"]},
+        "vmbr2": {"vlan_aware": False, "ports": {}, "addresses": []},
+    }
+    answers, facts = answered("1", hosts=FakeHosts(one=host("one", bridges=bridges, free_cards=free)))
+    wrong = tuple(replace(p, wan=p.inside) for p in answers.places)
+    told = [p.detail for p in plan.problems(replace(answers, places=wrong), facts) if "wan" in p.code and not p.stops]
+    assert told == [named]
+
+
+def test_which_network_ports_are_free(tmp_path):
+    for name, parts in {
+        "nic0": ("device", "master"),
+        "nic1": ("device",),
+        "nic2": ("device",),
+        "nic3": ("device", "upper_nic3.30"),
+        "wlan0": ("device", "wireless"),
+        "wlan1": ("device", "phy80211"),
+        "vmbr0": (),
+    }.items():
+        for part in ("", *parts):
+            (tmp_path / name / part).mkdir(exist_ok=True)
+    assert host_facts.free_cards({"nic2": ["192.0.2.5"]}, tmp_path) == ["nic1"]

@@ -54,6 +54,11 @@ WORDS = {  # what each problem means
     "no-such-bridge": "{} does not exist",
     "bridge-without-vlans": "{} is not VLAN-aware, so it cannot have a VLAN ID",
     "not-separate": "the WAN, the sync link and the internal networks must be separate, but share {}",
+    "other-wan-bridge": "the WAN needs a bridge of its own. Start again, and choose for the WAN: {}",
+    "make-wan-bridge": "the WAN needs a bridge of its own. In Proxmox, under Network, make a second bridge with a free "
+    "network port ({}) and without an address, press Apply Configuration, and run this again",
+    "no-port-for-wan": "the WAN needs a bridge of its own, but this host has no free network port. Add one, or give "
+    "the modem a VLAN of its own on a managed switch, as in setup 4",
     "must-carry-all-vlans": "it is the trunk for every internal network, so it cannot have a VLAN ID of its own",
     "host-on-internet": "this host has an address on {}, which would put the host itself on the internet",
     "internet-port-without-link": "{} has no network port with a cable in it",

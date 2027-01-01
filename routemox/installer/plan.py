@@ -266,6 +266,13 @@ def problems(answers, facts):
                 bad(f"{where} {name}", "bridge-without-vlans", at.bridge)
         # the internet, the link between the routers and the inside networks must be apart from each other
         apart = [p.wan, *([p.sync] if p.sync else [])]
+        if p.wan.bridge == p.inside.bridge and p.wan.vlan is None:
+            apart_from_it = {b: x for b, x in f["bridges"].items() if b != p.inside.bridge and not x["addresses"]}
+            ports = f.get("free_cards", [])
+            # one without a port is for the sync link, or for a network card that Proxmox does not see
+            unused = [b for b, x in apart_from_it.items() if x["ports"]] or ([] if ports else list(apart_from_it))
+            code = "other-wan-bridge" if unused else "make-wan-bridge" if ports else "no-port-for-wan"
+            bad(where, code, ", ".join(unused or ports), stops=False)
         for i, at in enumerate(apart):
             if at in apart[:i] or (at.bridge == p.inside.bridge and (at.vlan is None or at.vlan in networks)):
                 bad(where, "not-separate", at.bridge)

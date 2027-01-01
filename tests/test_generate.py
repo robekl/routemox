@@ -6,6 +6,7 @@ import re
 import shlex
 import signal
 import subprocess
+from pathlib import Path
 
 import pytest
 from conftest import SITE, load
@@ -626,6 +627,13 @@ def test_a_replaced_block_is_withdrawn_at_once(site):
     assert home["prefixes"]["2001:db8:2::/64"] == (5400, 2700)  # the same, section 4
     assert home["router"] == 2700
     assert announced(services.radvd(site, (old, new)))["gw20v6"]["router"] == 0
+
+
+def test_each_program_has_a_name_of_its_own_in_the_journal(files):
+    """systemd takes that of the command, and all of them would be called python3."""
+    for path, text in files.items():
+        if "python3 -m" in text:
+            assert Unit(text)["Service"]["SyslogIdentifier"] == [Path(path).stem], path
 
 
 def test_programs_that_read_what_others_send_have_no_rights(files):

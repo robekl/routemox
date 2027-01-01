@@ -123,6 +123,12 @@ EVENTS = {
     "account-new": lambda e: f"{e['by']} made the account {e['name']}.",
     "account-gone": lambda e: f"{e['by']} removed the account {e['name']}.",
     "account-password": lambda e: f"{e['by']} gave {e['name']} a one-time password.",
+    "own-password": lambda e: f"{e['name']} changed their password.",
+    "recovery-used": lambda e: (
+        f"A recovery code of {e['name']} was used. If that was somebody else, change the password and "
+        "make new recovery codes."
+    ),
+    "recovery-new": lambda e: f"{e['name']} made new recovery codes.",
     "second-on": lambda e: f"{e['by']} turned on two-factor sign-in for {e['name']}.",
     "second-off": lambda e: f"{e['by']} turned off two-factor sign-in for {e['name']}.",
     "blocked": blocked,

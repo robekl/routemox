@@ -42,10 +42,13 @@ GROUPS = {
     "attacker": ("attacker",),
     "block": ("blocked", "allowed"),
     "account": ("wrong-codes", "wrong-passwords", *ACCOUNT_CHANGES),
-    "login": ("signed-in",),  # apart, so that many of them never push out a change of the accounts
+    # What people do with their own account, as often as they like. Apart, so that it never pushes out what is above
+    "login": ("signed-in",),
+    "own": ("own-password", "recovery-used", "recovery-new"),
     "settings": ("settings",),
 }
 GROUP = {kind: group for group, kinds in GROUPS.items() for kind in kinds}
+ADMINS_ONLY = ("login", "own")  # they tell who signed in
 KEEP = 1000  # events of each group for each router, so that devices coming and going never push out a failover
 SPARE = 200  # so that the file is not written anew for every event
 KIND = re.compile(r"[a-z][a-z0-9-]{0,29}")
@@ -365,7 +368,7 @@ class Timeline:
         router where that happened writes it down."""
         told, found = self.state.get("accounts", 0), []
         for one in accounts.notes(self.running):
-            if one["at"] > told and GROUP.get(one["kind"]) in ("account", "login"):
+            if one["at"] > told and GROUP.get(one["kind"]) in ("account", *ADMINS_ONLY):
                 self.state["accounts"] = one["at"]
                 details = {k: tidy(one[k])[:63] for k in ("name", "by", "address") if one.get(k)}
                 if details.get("address") in self.own:

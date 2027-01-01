@@ -129,6 +129,19 @@ def test_a_recovery_code_signs_in_once(service):
         assert not any(c in json.dumps(saved) for c in recovery)
 
 
+def test_recovery_codes_and_ones_own_password_are_written_down(service):
+    secret, recovery = turn_on(service)
+    sign_in(service, code=recovery[0])
+    sign_in(service, code=recovery[0])  # refused, so nothing was used
+    service.ask("second-codes", password=PASSWORD, code=now_code(service, secret))
+    service.ask("own-password", old=PASSWORD + "x", new="another")
+    service.ask("own-password", old=PASSWORD, new="another")
+    kinds = [
+        n["kind"] for n in accounts.notes(service.changes.running) if n["name"] == "admin" and n["kind"] != "signed-in"
+    ]
+    assert kinds == ["second-on", "recovery-used", "recovery-new", "own-password"]
+
+
 def test_a_recovery_code_ends_a_row_of_wrong_ones(service):
     _, recovery = turn_on(service)
     for _ in range(app.Guard.FREE - 1):

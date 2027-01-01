@@ -493,6 +493,15 @@ def test_of_devices_only_new_ones(post):
     assert post.wait(100) == 1
 
 
+def test_a_used_recovery_code_is_mailed_with_what_happens_to_accounts(post):
+    post.start(events=("account",))
+    for kind in ("signed-in", "own-password", "recovery-new"):  # as often as somebody likes
+        post.happens(kind, name="sam")
+    assert post.wait(100) == 0
+    post.happens("recovery-used", name="sam")
+    assert post.wait(100) == 1
+
+
 def test_nothing_old_is_mailed_when_alerts_are_turned_on(post):
     for _ in range(2):  # at first, and after they were off
         post.site.alerts = None
@@ -855,10 +864,11 @@ def test_an_event_without_words_is_shown_all_the_same(event):
 
 
 def test_every_group_that_can_be_chosen_is_one_of_the_timeline():
-    assert set(settings.ALERT_EVENTS) == set(timeline.GROUPS) - {"settings", "block", "login"}
+    assert set(settings.ALERT_EVENTS) == set(timeline.GROUPS) - {"settings", "block", *timeline.ADMINS_ONLY}
     assert set(settings.DEFAULTS["email.alerts.events"]) <= set(settings.ALERT_EVENTS)
     for group, kinds in alerts.ONLY.items():
         assert set(kinds) <= set(timeline.GROUPS[group])
+    assert set(alerts.ALSO.values()) <= set(settings.ALERT_EVENTS)
 
 
 def test_the_page_gets_the_words_with_each_event():

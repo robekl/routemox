@@ -284,11 +284,12 @@ def test_every_sign_in_is_written_down_and_nothing_else_is_one(service):
 
 
 def test_only_admins_see_who_signed_in(service):
+    private = ("signed-in", "own-password", "recovery-used", "recovery-new")  # each tells that somebody signed in
     log = timeline.Log(service.changes.kept / "events/a.jsonl")
-    log.add(*({"n": n, "at": n, "kind": k, "name": "sam"} for n, k in enumerate(("signed-in", "account-new"), 1)))
+    log.add(*({"n": n, "at": n, "kind": k, "name": "sam"} for n, k in enumerate((*private, "account-new"), 1)))
     kinds = {who: {e["kind"] for e in service.ask("timeline", who)["ok"]["events"]} for who in ("admin", "viewer")}
-    assert "signed-in" in kinds["admin"]
-    assert kinds["viewer"] == kinds["admin"] - {"signed-in"}
+    assert kinds["admin"] >= set(private)
+    assert kinds["viewer"] == kinds["admin"] - set(private)
 
 
 @pytest.mark.parametrize(("few", "many"), [("account-new", "signed-in"), ("signed-in", "wrong-passwords")])

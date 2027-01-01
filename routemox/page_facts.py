@@ -13,6 +13,7 @@ FACTS = {
     "restart_seconds": RESTART_SECONDS,
     "session_days": accounts.LONGEST_SECONDS // 86400,
     "events_kept": timeline.KEEP,
+    "admins_only": timeline.ADMINS_ONLY,
     "failed": event_text.FAILED,
     "changes": event_text.CHANGES,
     "alert_events": settings.ALERT_EVENTS,

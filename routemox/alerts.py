@@ -33,6 +33,7 @@ from routemox.timeline import GROUP, read
 
 STATE = "alerts.json"
 ONLY = {"device": ("device-new",)}  # phones come and go all day
+ALSO = {"recovery-used": "account"}  # perhaps by somebody else. There are few codes, so few mails
 
 LOOK_SECONDS = 5
 COLLECT_SECONDS = 60  # a failover is several events. They come in one mail
@@ -415,7 +416,7 @@ class Alerts:
             self.events, self.mark = read(file)[0], mark
 
     def wanted(self, event):
-        group = GROUP.get(event["kind"])
+        group = ALSO.get(event["kind"], GROUP.get(event["kind"]))
         return group in self.site.alerts.events and event["kind"] in ONLY.get(group, (event["kind"],))
 
     def login(self):

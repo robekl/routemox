@@ -1005,3 +1005,9 @@ def test_only_the_active_router_with_that_list_tells(a, idle, raw):
     a.again()
     assert attacker_events(a.seconds(60, {})) == []
     assert attacker_events(idle.seconds(60, {}, role="BACKUP")) == []
+
+
+def test_what_people_do_with_their_own_account_never_pushes_out_what_happened_to_accounts(tmp_path):
+    log = Log(tmp_path / "a.jsonl")
+    log.add(event(1, "account-gone"), *(event(n, "own-password") for n in range(2, 2 * timeline.KEEP)))
+    assert "account-gone" in {e["kind"] for e in Log(tmp_path / "a.jsonl").events}

@@ -226,6 +226,7 @@ class Control:
 
         self.change_people(change)  # and if it cannot be saved, nobody is signed in: it would count again
         self.guard.forget(name)
+        accounts.note(self.running, self.clock(), "recovery-used", name=name)
 
     def prove(self, name, password, address, wrong="wrong-password"):
         """The account, if this is its password. wrong: the code of the refusal if it is not."""
@@ -454,7 +455,7 @@ class Control:
     def timeline(self, given, asker):
         events = timeline.everything(self.changes.kept / "events", self.changes.history.entries())
         if asker["role"] != ADMIN:  # as with the list of accounts
-            events = [e for e in events if timeline.GROUP.get(e["kind"]) != "login"]
+            events = [e for e in events if timeline.GROUP.get(e["kind"]) not in timeline.ADMINS_ONLY]
         return timeline.choose(events, given)
 
     def show(self, given, asker):
@@ -829,6 +830,7 @@ class Control:
             everyone[name] = {**account, "once": False, **fresh}
 
         self.change_people(change)
+        self.note("own-password", asker, name=name)
 
     def sign_out(self, given, asker):
         """End every session of this account. False if that is not possible here: then only the browser forgets its own,
@@ -974,6 +976,7 @@ class Control:
             everyone[asker["name"]]["second"]["recovery"] = list(map(codes.recovery_hash, recovery))
 
         self.change_people(change)
+        self.note("recovery-new", asker, name=asker["name"])
         return recovery
 
     def take_second(self, name, asker=None):

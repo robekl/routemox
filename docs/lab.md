@@ -79,6 +79,7 @@ that an older version set up. If it is something else, add a look for it to `lab
 | `drill.py` | Failover: the active router is killed at once, and later the other one stops in an orderly way |
 | `fixed.py` | Failover with a static public IP: the active router is killed at once, and later the other one stops in an orderly way |
 | `changes.py` | Changing settings, undo, and refusals |
+| `blocks.py` | The provider gives another IPv6 block, and takes it away, with handovers meanwhile |
 | `addresses.py` | Other addresses for the two routers while they run, and a router that returns with the old ones |
 | `services.py` | Port forwards, port mapping, shaping, NTP and email |
 | `blocking.py` | The DNS blacklist: getting it, copying it, and a damaged one |

@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 TESTS = {
     "drill": None,
     "changes": None,
+    "blocks": None,
     "addresses": None,
     "fixed": None,
     "services": None,

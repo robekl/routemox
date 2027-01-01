@@ -598,8 +598,9 @@ def test_a_replaced_block_is_withdrawn_at_once(site):
     new = services.Announced("home", ipaddress.ip_network("2001:db8:2::/64"))
     home = announced(services.radvd(site, (old, new)))["gw0v6"]
     assert home["router"] > 0
-    assert home["prefixes"]["2001:db8:1::/64"] == (7200, 0)
-    assert home["prefixes"]["2001:db8:2::/64"][1] > 0
+    assert home["prefixes"]["2001:db8:1::/64"] == (0, 0)  # RFC 9096, section 3.5
+    assert home["prefixes"]["2001:db8:2::/64"] == (5400, 2700)  # the same, section 4
+    assert home["router"] == 2700
     assert announced(services.radvd(site, (old, new)))["gw20v6"]["router"] == 0
 
 

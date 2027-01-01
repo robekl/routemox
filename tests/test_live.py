@@ -104,11 +104,22 @@ def test_a_block_that_goes_missing_is_kept(site):
     assert live.merge({"home": {A: None}}, {}, 1000) == {"home": {A: None}}
 
 
-def test_a_replaced_block_is_announced_as_old_for_two_hours():
+def test_a_replaced_block_is_announced_as_old_for_as_long_as_devices_may_keep_it():
     after = live.merge({"home": {A: None}}, {"home": B}, 1000)
     assert after == {"home": {A: 1000, B: None}}
     assert live.merge(after, {"home": B}, 1000 + HOUR) == after
-    assert live.merge(after, {"home": B}, 1000 + 2 * HOUR) == {"home": {B: None}}
+    assert live.merge(after, {"home": B}, 1000 + 23 * HOUR) == after  # the lifetime that 13.1 gave was a day
+    assert live.merge(after, {"home": B}, 1000 + 24 * HOUR) == {"home": {B: None}}
+    assert live.services.VALID_SECONDS <= live.services.OLD_BLOCK_SECONDS
+
+
+def test_only_the_newest_old_blocks_are_announced():
+    """A provider may give another one at every connection, and each would be announced for a day."""
+    known = {"home": {"2001:db8::/64": None}}
+    for n in range(1, 30):
+        known = live.merge(known, {"home": f"2001:db8:{n}::/64"}, 1000 + n)
+    old = {p for p, since in known["home"].items() if since}
+    assert old == {f"2001:db8:{n}::/64" for n in range(29 - live.services.MOST_OLD_BLOCKS, 29)}
 
 
 def test_a_block_that_comes_back_is_current_again():

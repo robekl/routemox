@@ -196,7 +196,7 @@ def delegated(site, addresses):
 
 
 def merge(prefixes, now_has, now):
-    """A prefix that another one replaced is announced as old for 2 hours. One that is only missing, because the
+    """A prefix that another one replaced is announced as old for a day. One that is only missing, because the
     internet connection is down or this router has just become active, stays as it was: devices must not drop it over
     a gap."""
     result = {}
@@ -204,7 +204,8 @@ def merge(prefixes, now_has, now):
         kept = {p: t for p, t in prefixes.get(name, {}).items() if t is None or now - t < services.OLD_BLOCK_SECONDS}
         current = now_has.get(name)
         if current:
-            kept = {p: (t or now) for p, t in kept.items() if p != current} | {current: None}
+            old = sorted(((t or now, p) for p, t in kept.items() if p != current), reverse=True)
+            kept = {p: t for t, p in old[: services.MOST_OLD_BLOCKS]} | {current: None}
         result[name] = kept
     return result
 

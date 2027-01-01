@@ -260,14 +260,19 @@ def nginx(settings):
 @dataclass(frozen=True)
 class Announced:
     """One /64 of the provider's block on one network. When the provider replaces it, `current` becomes False and
-    devices are told to stop using it (RFC 7084, L-13)."""
+    devices are told to stop using it (RFC 9096, section 3.5)."""
 
     network: str
     prefix: object
     current: bool = True
 
 
-OLD_BLOCK_SECONDS = 7200
+# How long a device may go on using an address without hearing from a router, and prefer it for new connections. Short,
+# so that a device which missed the end of a block does not keep it for long (RFC 9096, section 4)
+VALID_SECONDS, PREFERRED_SECONDS = 5400, 2700
+# How long the end of a block is announced: at least as long as devices may keep it. Up to 13.1, that was a day
+OLD_BLOCK_SECONDS = 86400
+MOST_OLD_BLOCKS = 8  # of one network: a provider may give another block at every connection
 
 
 def radvd(settings, provider=()):
@@ -277,7 +282,7 @@ def radvd(settings, provider=()):
     for n in settings.ipv6_networks:
         mine = [a for a in provider if a.network == n.name]
         # without a block from the provider this router is not a way to the IPv6 internet, and says so
-        lifetime = 1800 if n.internet and any(a.current for a in mine) else 0
+        lifetime = PREFERRED_SECONDS if n.internet and any(a.current for a in mine) else 0
         out += [
             f"interface {n.gateway_interface_ipv6} {{",
             "  AdvSendAdvert on;",
@@ -286,10 +291,10 @@ def radvd(settings, provider=()):
             f"  AdvRASrcAddress {{ {GATEWAY_LINK_LOCAL}; }};",
             f"  AdvDefaultLifetime {lifetime};",
             "  MaxRtrAdvInterval 200;",
-            *_prefix(n.local_ipv6, 86400, 14400),
+            *_prefix(n.local_ipv6, 86400, 14400),  # this one never changes
         ]
         for a in mine:
-            out += _prefix(a.prefix, 86400, 14400) if a.current else _prefix(a.prefix, OLD_BLOCK_SECONDS, 0)
+            out += _prefix(a.prefix, *((VALID_SECONDS, PREFERRED_SECONDS) if a.current else (0, 0)))
         out += [
             f"  route {settings.local_ipv6} {{",
             "    RemoveRoute off;",

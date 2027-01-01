@@ -18,7 +18,8 @@ python3 -B lab/lab.py up --dry-run
 python3 -B lab/lab.py up                    # the networks, the provider and two devices
 ./install --answers <(python3 -B lab/names.py answers 2)    # two routers on this host
 ./install connect --container A --container B               # their numbers
-python3 -B lab/drill.py                     # stops the active router and measures the pause
+python3 -B lab/ready.py                     # does the lab have everything that the tests need?
+python3 -B lab/run.py drill                 # stops the active router and measures the pause
 python3 -B lab/lab.py down                  # removes the containers and networks, routers included
 ```
 
@@ -29,7 +30,7 @@ python3 -B lab/lab.py up
 python3 -B lab/hosts.py join NAME           # connects the lab networks of both hosts
 ./install --answers <(python3 -B lab/names.py answers 3)
 ./install connect --container A --container B
-OTHER=NAME python3 -B lab/drill.py          # the same for the others, but not cables, update, again, certificate and leak
+OTHER=NAME python3 -B lab/run.py drill      # the same for the others, but not cables, update, again and certificate
 python3 -B lab/hosts.py part NAME           # at the end, before `down`
 ```
 
@@ -43,6 +44,35 @@ that Routemox will not serve; that is right, because the lab does not touch it.
 
 `down` does not remove router B on the other host (`pct destroy NUMBER --force` does), nor the file
 `/etc/sysctl.d/60-routemox-BRIDGE.conf` that the install script leaves on each host; see ["What it changes on the Proxmox host"](install.md#what-it-changes-on-the-proxmox-host).
+
+## Before and after each test
+
+A test says something only if the lab has what it needs. So run tests with `lab/run.py`, which looks at the lab before and after each of them:
+
+```sh
+python3 -B lab/run.py                       # lists the tests, and what some of them need besides the lab
+python3 -B lab/run.py drill changes         # these two
+python3 -B lab/run.py all                   # all that need nothing else
+```
+
+- **Before a test,** it puts right what it can. If the lab is still not ready, the test does not run, and it says why.
+- **Afterwards,** it says what the test left behind. A test that prints no result has failed, whatever its exit code is.
+- **By hand:** `lab/ready.py` only looks, and `lab/ready.py repair` also puts right what it can.
+
+What a lab that is ready has:
+
+| Part | What `lab/ready.py` looks for |
+|---|---|
+| Containers | All five have the numbers and names of `lab/names.py`, and run. The routers have cards only in the lab's networks, so a real router is never taken for one of them |
+| Pretend provider | Its files are those of `lab/lab.py` in this version, its services run, and it has a route to every IPv6 block that it may hand out |
+| Routers | One is active, the other one stands by, and neither has a fault. Same program, same settings, leases synced, no change that waits, no maintenance |
+| Settings | Those of the installation, so nothing that an earlier test or a try by hand left |
+| Devices | Both have addresses in their network and in the provider's block, and reach the pretend internet over IPv4 and IPv6 |
+
+**If a test needs something new,** such as another service at the provider, add it to `lab/lab.py` and not by hand. `lab/ready.py` compares the provider with that file, so it notices a lab
+that an older version set up. If it is something else, add a look for it to `lab/ready.py`.
+
+## The tests
 
 | Test | What it tries |
 |---|---|
@@ -73,8 +103,7 @@ that Routemox will not serve; that is right, because the lab does not touch it.
 | `certificate.py` | Uploading a certificate through the real page. It runs on your own computer |
 | `leak.py` | That a guest gets no address of the home network |
 
-- The top of each file says how to run it, and usually how long it took. Results start with `OK` or `FAILED`, except those of
-  `drill.py`, which prints the times it measured.
+- The top of each file says how to run it, and usually how long it took. Results start with `OK` or `FAILED`.
 - After a change of the program, `lab/push.sh` and then `lab/quick.sh` on the host put it on both routers, with
   the second host's name behind it if there are two. Skipping the first one
   installs the old program again.

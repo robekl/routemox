@@ -56,11 +56,8 @@ def main():
     say(addresses(first) == [FIXED["address"]], f"router {first} has only the fixed address: {addresses(first)}")
     say(FIXED["gateway"] in way_out(first) and "proto static" in way_out(first), way_out(first).strip())
     until(60, in_step)
-    (dead, _, orderly, _), broken = drill.main()
-    for gaps, most, what in ((dead, (5, 8), "stopped dead"), (orderly, (2, 5), "gave up in order")):
-        ok = gaps["ping4"] < most[0] and gaps["ping6"] < most[1]  # a good second above what was measured before
-        say(ok, f"{what}: silent for {gaps['ping4']} s over IPv4 and {gaps['ping6']} s over IPv6")
-    say(not broken, f"open connections continue {broken or ''}".rstrip())
+    for ok, what in drill.judged(*drill.main()):
+        say(ok, what)
     now = active()
     say(until(60, in_step) and addresses(now) == [FIXED["address"]], f"router {now} has it now: {addresses(now)}")
     other = next(n for n in ROUTERS if n != now)

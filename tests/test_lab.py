@@ -1,5 +1,7 @@
 """The one part of the lab that needs no router: the file with the names of someone's own host."""
 
+import importlib
+import ipaddress
 import json
 import re
 import runpy
@@ -9,6 +11,7 @@ from unittest import mock
 
 import pytest
 
+from routemox import settings
 from routemox.installer import plan
 
 
@@ -145,3 +148,227 @@ print(json.dumps([(h, s.command) for h in ("one", "two") for w in hosts.TUNNELS 
     steps, wanted = map(json.loads, done.stdout.splitlines())
     assert steps == wanted
     assert steps
+
+
+# ---- the lab has what its tests need
+
+
+@pytest.fixture
+def scripts(monkeypatch):
+    """The lab's own modules, which import each other by name."""
+    monkeypatch.syspath_prepend(str(plan.SOURCE / "lab"))
+    with mock.patch.dict(sys.modules):
+        for name in ("lab", "names", "drill", "changes", "ready", "run"):
+            sys.modules.pop(name, None)
+        yield {name: importlib.import_module(name) for name in ("lab", "ready", "run")}
+
+
+def test_every_script_of_the_lab_is_a_test_that_can_be_run_and_is_described(scripts):
+    run = scripts["run"]
+    assert {f.stem for f in (plan.SOURCE / "lab").glob("*.py")} == set(run.TESTS) | run.NO_TESTS
+    described = re.findall(r"^\| `(\w+)\.py` \|", (plan.SOURCE / "docs/lab.md").read_text(), re.M)
+    assert sorted(described) == sorted(run.TESTS)
+
+
+def test_the_provider_has_a_way_to_every_block_that_it_may_hand_out(scripts):
+    """A block without one looks like a router that does not work."""
+    lab = scripts["lab"]
+    [subnet] = json.loads(lab.PROVIDER_FILES["/etc/kea/kea-dhcp6.conf"])["Dhcp6"]["subnet6"]
+    blocks = [f"{p['prefix']}/{p['prefix-len']}" for p in subnet["pd-pools"]]
+    blocks += [prefix for r in subnet["reservations"] for prefix in r["prefixes"]]
+    service = lab.PROVIDER_FILES["/etc/systemd/system/lab.service"]
+    ways = [ipaddress.ip_network(w) for w in re.findall(r"ip route replace (\S+) via", service)]
+    for block in map(ipaddress.ip_network, blocks):
+        assert any(block.subnet_of(way) for way in ways), block
+
+
+@pytest.mark.parametrize(
+    ("code", "printed", "passed"),
+    [
+        (0, "OK one\nOK two\n", True),
+        (0, "router a is active\nFirst go back to other settings\n", False),  # it has not tested anything
+        (0, "", False),
+        (0, "OK one\nFAILED two\n", False),
+        (1, "OK one\n", False),
+        (0, "router a stops dead  longest silence\nconnections broken: none\n", False),
+    ],
+)
+def test_a_test_passes_only_if_it_says_so(scripts, code, printed, passed):
+    assert scripts["run"].judge(code, printed)[0] is passed
+
+
+ONE_BLOCK = "2001:db8:7700:100::/56"  # the only one that the provider once had a way to
+
+
+class Lab:
+    """Containers that answer as in a lab that is ready, except for what a test changes."""
+
+    def __init__(self, ready, lab, now):
+        self.ready, self.now, self.ran = ready, now, []
+        state = {"failed": [], "unconfirmed": False, "leases": "hot-standby", "maintenance": {"router": None}}
+        state |= {"settings": "x", "at": now}
+        block = lab.BLOCK.split("::")[0]
+        self.says = {
+            ("route show",): json.dumps(
+                [
+                    {"dst": "default", "gateway": "x"},
+                    {"dst": lab.BLOCKS, "gateway": str(ipaddress.ip_address(lab.link_local(ready.WAN_MAC)))},
+                ]
+            ),
+            (ready.ROUTERS["a"], "status.json"): json.dumps({**state, "role": ready.ACTIVE}),
+            (ready.ROUTERS["b"], "status.json"): json.dumps({**state, "role": ready.IDLE}),
+            ("BUILD",): "1",
+            (ready.COMMAND, "settings"): json.dumps(
+                ready.answers(2, {"host": "h", "bridge": "b", "storage": "s"})["site"]
+            ),
+            ("is-active",): "active\n",
+            **{(path,): text for path, text in lab.PROVIDER_FILES.items()},
+        }
+        for number, net in ((ready.HOME, ready.HOME_NET), (ready.GUEST, ready.GUEST_NET)):
+            found = [{"local": a, "scope": "global"} for a in (f"{net}.10", f"{block}::5")]
+            self.says[(number, "eth0")] = json.dumps([{"addr_info": found}])
+            self.says[(number, "config")] = ""
+        self.names, self.dead = dict(ready.NAMES), set()
+        self.bridges = {n: ready.INSIDE for n in ready.NAMES}
+        self.clocks = {}  # {container: how far its host's clock is off}
+
+    def run(self, *command, **_):
+        words = " ".join(map(str, command))
+        self.ran.append(words)
+        for number, name in self.names.items():
+            if words == f"pct config {number}":
+                return True, f"arch: amd64\nhostname: {name}\nnet0: name=in,bridge={self.bridges[number]},type=veth\n"
+            if words == f"pct status {number}":
+                return True, "status: stopped" if number in self.dead else "status: running"
+        if " ping " in words:
+            return "unreachable" not in self.says, ""
+        for key, text in self.says.items():
+            if all(str(k) in words for k in key):
+                return True, f"{self.now + self.clocks.get(key[0], 0)}\n{text}" if "status.json" in key else text
+        return False, ""
+
+
+@pytest.fixture
+def made(scripts, monkeypatch):
+    ready = scripts["ready"]
+    monkeypatch.delenv("OTHER", raising=False)
+    monkeypatch.setattr(ready, "mine", lambda: {"host": "h", "other": "o", "bridge": "b", "storage": "s"})
+    found = Lab(ready, scripts["lab"], 1000.0)
+    monkeypatch.setattr(ready, "run", found.run)
+    return found
+
+
+def test_a_lab_that_has_everything_is_ready(made):
+    assert made.ready.problems() == []
+
+
+def test_a_host_with_another_clock_does_not_make_its_router_look_silent(made):
+    b = made.ready.ROUTERS["b"]
+    made.clocks[b] = 60
+    change(made, (b, "status.json"), lambda s: {**s, "at": s["at"] + 60})
+    assert made.ready.routers() == []
+
+
+def test_a_lab_with_one_host_names_no_other_one(made, monkeypatch, tmp_path):
+    names = sys.modules["names"]
+    (tmp_path / "lab.json").write_text('{"host": "h", "bridge": "b", "storage": "s"}')
+    monkeypatch.setattr(names, "MINE", tmp_path / "lab.json")
+    monkeypatch.setattr(made.ready, "mine", names.mine)
+    assert made.ready.problems() == []
+
+
+def test_settings_that_also_name_the_defaults_are_those_of_the_installation(made):
+    """As the file is after an undo."""
+    change(made, (made.ready.COMMAND, "settings"), settings.complete)
+    assert made.ready.problems() == []
+
+
+def test_a_real_router_with_the_number_and_the_name_of_the_labs_is_left_alone(made, monkeypatch):
+    made.bridges[made.ready.ROUTERS["a"]] = "vmbr0"
+    monkeypatch.setattr(made.ready.sys, "argv", ["ready.py", "repair"])
+    assert made.ready.main()
+    assert not [words for words in made.ran if words.startswith("pct") and words.split()[1] not in ("config", "status")]
+
+
+def test_a_repair_without_an_active_router_ends_and_leaves_the_rest_to_be_told(made, monkeypatch, tmp_path):
+    monkeypatch.setattr(made.ready, "LOCK", tmp_path / "lock")
+    monkeypatch.setattr(made.ready, "calm", lambda _: True)
+    change(made, (made.ready.COMMAND, "settings"), lambda s: {**s, "domain": "lab.example"})
+    monkeypatch.setattr(made.ready.sys, "argv", ["ready.py", "repair"])
+    assert made.ready.main()
+    with made.ready.alone():  # as while a test runs
+        made.ran.clear()
+        assert made.ready.main()
+        assert not [words for words in made.ran if "restart" in words or "back" in words]
+
+
+def test_what_goes_wrong_in_one_test_leaves_the_results_of_the_others(scripts, monkeypatch, tmp_path, capsys):
+    run, ready = scripts["run"], scripts["ready"]
+    monkeypatch.setattr(ready, "LOCK", tmp_path / "lock")
+
+    def one(name):
+        if name == "drill":
+            raise StopIteration
+        return True, ""
+
+    monkeypatch.setattr(run, "one", one)
+    monkeypatch.setattr(run.sys, "argv", ["run.py", "leak", "drill", "changes"])
+    assert run.main()
+    ends = [line.split(":")[0] for line in capsys.readouterr().out.splitlines()[-3:]]
+    assert ends == ["OK leak", "FAILED drill", "OK changes"]
+
+
+@pytest.mark.parametrize(
+    ("dead", "orderly", "broken", "good"),
+    [
+        ((3.8, 5.7), (0.8, 2.7), {}, True),
+        ((40, 5.7), (0.8, 2.7), {}, False),
+        ((3.8, 40), (0.8, 2.7), {}, False),
+        ((3.8, 5.7), (0.8, 40), {}, False),
+        ((3.8, 5.7), (0.8, 2.7), {"error4": "closed"}, False),
+    ],
+)
+def test_a_failover_that_takes_too_long_fails(scripts, dead, orderly, broken, good):
+    drill = sys.modules["drill"]
+    gaps = [dict(zip(("ping4", "ping6"), one, strict=True)) for one in (dead, (0, 0), orderly, (0, 0))]
+    assert all(ok for ok, _ in drill.judged(gaps, broken)) is good
+
+
+def change(made, key, edit):
+    made.says[key] = json.dumps(edit(json.loads(made.says[key])))
+
+
+@pytest.mark.parametrize(
+    ("look", "spoil"),
+    [
+        ("containers", lambda m: m.names.update({m.ready.HOME: "somebody-elses"})),
+        ("containers", lambda m: m.dead.add(m.ready.PROVIDER)),
+        (
+            "provider",
+            lambda m: change(m, ("route show",), lambda r: [*r[:1], {**r[1], "dst": "2001:db8:7700:100::/56"}]),
+        ),
+        ("provider", lambda m: change(m, ("route show",), lambda r: [{**r[1], "gateway": "fe80::1"}])),
+        ("provider", lambda m: m.says.update({("/etc/kea/kea-dhcp6.conf",): "{}"})),
+        ("provider", lambda m: m.says.update({("is-active",): "failed\n"})),
+        ("routers", lambda m: change(m, (m.ready.ROUTERS["a"], "status.json"), lambda s: {**s, "failed": ["dns"]})),
+        ("routers", lambda m: change(m, (m.ready.ROUTERS["b"], "status.json"), lambda s: {**s, "at": 900})),
+        (
+            "routers",
+            lambda m: change(m, (m.ready.ROUTERS["b"], "status.json"), lambda s: {**s, "role": m.ready.ACTIVE}),
+        ),
+        ("routers", lambda m: change(m, (m.ready.ROUTERS["a"], "status.json"), lambda s: {**s, "unconfirmed": True})),
+        ("routers", lambda m: m.says.update({(m.ready.ROUTERS["a"], "status.json"): ""})),
+        ("containers", lambda m: m.bridges.update({m.ready.ROUTERS["b"]: "vmbr0"})),
+        ("routers", lambda m: change(m, (m.ready.ROUTERS["a"], "status.json"), lambda s: {"role": s["role"]})),
+        ("settings", lambda m: m.says.update({(m.ready.COMMAND, "settings"): ""})),
+        ("settings", lambda m: change(m, (m.ready.COMMAND, "settings"), lambda s: {**s, "domain": "lab.example"})),
+        ("devices", lambda m: change(m, (m.ready.HOME, "eth0"), lambda c: [{"addr_info": c[0]["addr_info"][:1]}])),
+        ("devices", lambda m: m.says.update({"unreachable": ""})),
+    ],
+)
+def test_what_is_missing_is_noticed(made, look, spoil):
+    """Each by the look that is for it, and by no other one."""
+    spoil(made)
+    found = {one.__name__ for one in made.ready.LOOKS if one()}
+    assert found == {look}
+    assert made.ready.problems()

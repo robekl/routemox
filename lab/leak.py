@@ -1,6 +1,6 @@
 """Can a guest get an address of the home network by DHCP? Run on the Proxmox host. About 20 s.
 
-  python3 -B lab/leak.py
+  python3 -B lab/leak.py                 OTHER=HOST before it if router b is on another host
 
 The guest device asks four times, each time with a new MAC address: as any device does; with the home network in option
 118 (RFC 3011); straight to the router with an address of the home network that it says it has; and as if a relay in the
@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 
+from drill import pct
 from names import GUEST, GUEST_NET, HOME_NET, ROUTERS
 
 SEND = """
@@ -46,9 +47,7 @@ WAYS = {
 
 
 def inside(container, *command):
-    return subprocess.run(
-        ("pct", "exec", str(container), "--", *command), capture_output=True, text=True, check=False
-    ).stdout
+    return subprocess.run(pct("exec", container, *command), capture_output=True, text=True, check=False).stdout
 
 
 def offered(way):

@@ -180,7 +180,7 @@ number when it is ready, so no text names the number of a version that is not ou
    (GitHub Actions).
 3. Before it counts as finished, someone who did not write it reviews it against the principles above, and checks the fixes
    again. Several related commits may share one review.
-4. If it touches failover, settings, updates or the network, it is tried in [the lab](lab.md). What was measured goes into
+4. If it touches failover, settings, updates or the network, it is tried in [the lab](lab.md), with `lab/run.py`, which also checks that the lab has what the test needs, or by hand for the tests that it cannot start. What was measured goes into
    `reference/measurements.md`, with month and year.
 5. If it changes what is saved, what the routers tell each other, or a command, it keeps the
    [rules for new versions](reference/containers.md#rules-for-new-versions).

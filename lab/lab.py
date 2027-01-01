@@ -31,7 +31,8 @@ from routemox.installer.__main__ import carry_out, list_commands  # noqa: E402
 from routemox.installer.plan import Step, bundle, from_json, template  # noqa: E402
 from routemox.installer.run import Hosts  # noqa: E402
 
-BLOCK = "2001:db8:7700:100::/56"  # what the provider hands out; documentation addresses (RFC 3849)
+BLOCKS = "2001:db8:7700::/48"  # what the provider may hand out; documentation addresses (RFC 3849)
+BLOCK = "2001:db8:7700:100::/56"  # what it hands out to the routers, unless a test changes that
 
 
 # as on the routers: Kea otherwise never listens on a card that was not ready when it started
@@ -79,7 +80,7 @@ PROVIDER_FILES = {
                         "subnet": "2001:db8:77::/64",
                         "interface": "customers",
                         "pools": [{"pool": "2001:db8:77::100 - 2001:db8:77::1ff"}],
-                        "pd-pools": [{"prefix": "2001:db8:7700::", "prefix-len": 48, "delegated-len": 56}],
+                        "pd-pools": [{"prefix": BLOCKS.split("/")[0], "prefix-len": 48, "delegated-len": 56}],
                         # a DUID made from the MAC (RFC 8415, section 11.4)
                         "reservations": [{"duid": f"00:03:00:01:{WAN_MAC}", "prefixes": [BLOCK]}],
                     }
@@ -121,7 +122,7 @@ table inet lab {
 """,
     # Debian's ifupdown2 does not make "network is online" wait for it, so services start before their cards are up
     "/etc/systemd/system/networking.service.d/lab.conf": "[Unit]\nBefore=network-online.target\n",
-    # two made-up internet servers, and the way to the customer's IPv6 block
+    # two made-up internet servers, and the way to whatever IPv6 block the customer has
     "/etc/systemd/system/lab.service": f"""[Unit]
 After=network-online.target
 Wants=network-online.target
@@ -131,7 +132,7 @@ RemainAfterExit=yes
 ExecStart=/usr/sbin/sysctl -p /etc/sysctl.d/60-lab.conf
 ExecStart=/usr/sbin/ip address replace 198.51.100.1/32 dev lo
 ExecStart=/usr/sbin/ip address replace 2001:db8:ffff::1/128 dev lo
-ExecStart=/usr/sbin/ip route replace {BLOCK} via {link_local(WAN_MAC)} dev customers
+ExecStart=/usr/sbin/ip route replace {BLOCKS} via {link_local(WAN_MAC)} dev customers
 [Install]
 WantedBy=multi-user.target
 """,
@@ -184,13 +185,19 @@ def tar(files):
     return data.getvalue()
 
 
+PROVIDER_SERVICES = ("nftables", "lab", "radvd", "kea-dhcp4-server", "kea-dhcp6-server")
+
+
+def provider_settings(host):
+    return inside(host, PROVIDER, "rmx-provider: settings", "tar", "-xf", "-", "-C", "/", stdin=tar(PROVIDER_FILES))
+
+
 def provider(host, chosen):
     install = (
         "export DEBIAN_FRONTEND=noninteractive; printf '#!/bin/sh\\nexit 101\\n' >/usr/sbin/policy-rc.d; "
         "chmod 755 /usr/sbin/policy-rc.d; apt-get -q update && apt-get -qy install --no-install-recommends "
         "kea-dhcp4-server kea-dhcp6-server radvd nftables tcpdump iperf3 && rm -f /usr/sbin/policy-rc.d"
     )
-    services = ("nftables", "lab", "radvd", "kea-dhcp4-server", "kea-dhcp6-server")
     return [
         *container(
             *(host, chosen, PROVIDER, "rmx-provider"),
@@ -199,8 +206,8 @@ def provider(host, chosen):
         ),
         inside(host, PROVIDER, "rmx-provider: wait for the internet", "sh", "-c", WAIT),
         inside(host, PROVIDER, "rmx-provider: packages", "sh", "-c", install),
-        inside(host, PROVIDER, "rmx-provider: settings", "tar", "-xf", "-", "-C", "/", stdin=tar(PROVIDER_FILES)),
-        inside(host, PROVIDER, "rmx-provider: services", "systemctl", "enable", *services),
+        provider_settings(host),
+        inside(host, PROVIDER, "rmx-provider: services", "systemctl", "enable", *PROVIDER_SERVICES),
         Step(host, "rmx-provider: restart", ("pct", "reboot", str(PROVIDER), "--timeout", "60")),
     ]
 

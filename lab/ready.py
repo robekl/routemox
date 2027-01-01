@@ -1,0 +1,235 @@
+"""Does the lab have everything that the tests need? Run it before a test; lab/run.py does so by itself.
+
+  python3 -B lab/ready.py            say what is not as it should be. Changes nothing. About 10 s
+  python3 -B lab/ready.py repair     also put right what can be: the provider, devices without an address, the settings
+
+Run on the Proxmox host, with OTHER=HOST before it if router b is on another host. Each line starts with OK or FAILED.
+
+A test that needs something new from the lab gets it here and in lab/lab.py, never by hand: then the next one who runs
+the test has it too, and a lab that an older version set up is noticed.
+"""
+
+import contextlib
+import fcntl
+import ipaddress
+import json
+import re
+import subprocess
+import sys
+import time
+
+from drill import TARGETS, pct
+from names import (
+    ACTIVE,
+    COMMAND,
+    GUEST,
+    GUEST_NET,
+    HOME,
+    HOME_NET,
+    IDLE,
+    INSIDE,
+    PROVIDER,
+    ROUTERS,
+    SYNC,
+    WAN,
+    WAN_MAC,
+    answers,
+    mine,
+)
+
+import lab
+from routemox import settings as meaning
+
+LOCK = "/run/routemox-lab.lock"
+NAMES = {
+    PROVIDER: "rmx-provider",
+    HOME: "rmx-home",
+    GUEST: "rmx-guest",
+    **{number: f"routemox-{router}" for router, number in ROUTERS.items()},
+}
+FRESH_SECONDS = 3
+
+
+def run(*command, stdin=None):
+    """(did it work, what it printed)"""
+    done = subprocess.run(command, input=stdin, capture_output=True, text=stdin is None, check=False)
+    return done.returncode == 0, done.stdout
+
+
+def inside(container, *command):
+    return run(*pct("exec", container, *command))
+
+
+@contextlib.contextmanager
+def alone():
+    """Only one at a time changes something in the lab. BlockingIOError: another one does."""
+    with open(LOCK, "w") as lock:  # noqa: PTH123
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+# ---- each looks at one thing, and returns what is wrong: nothing if all is well
+
+
+def containers():
+    wrong = []
+    for number, name in NAMES.items():
+        known, config = run(*pct("config", number))
+        if not known or f"hostname: {name}" not in config.splitlines():
+            wrong.append(
+                f"container {number} is not {name}: make the lab with lab/lab.py up, and the routers with ./install"
+            )
+        elif number in ROUTERS.values() and not in_the_lab(config):  # a real one has the same name
+            wrong.append(f"container {number} has a card outside the lab's networks: it is not the lab's router")
+        elif "running" not in run(*pct("status", number))[1]:
+            wrong.append(f"{name} is off: {' '.join(pct('start', number))}")
+    return wrong
+
+
+def in_the_lab(config):
+    bridges = set(re.findall(r"\bbridge=([^,\s]+)", config))
+    return INSIDE in bridges and bridges <= {INSIDE, WAN, SYNC}
+
+
+def provider():
+    """As lab.py of this version sets it up, and not of an older one or as a test left it."""
+    wrong = [
+        f"the provider's {path} is not the one of this version"
+        for path, text in lab.PROVIDER_FILES.items()
+        if inside(PROVIDER, "cat", path)[1] != text
+    ]
+    wrong += [
+        f"the provider's {service} does not run"
+        for service in lab.PROVIDER_SERVICES
+        if inside(PROVIDER, "systemctl", "is-active", service)[1].strip() != "active"
+    ]
+    routes = json.loads(inside(PROVIDER, "ip", "-6", "-json", "route", "show")[1] or "[]")
+    there = ipaddress.ip_address(lab.link_local(WAN_MAC))
+    routes = [r for r in routes if "gateway" in r and r["dst"] != "default"]
+    ways = [ipaddress.ip_network(r["dst"]) for r in routes if ipaddress.ip_address(r["gateway"]) == there]
+    if not any(ipaddress.ip_network(lab.BLOCKS).subnet_of(way) for way in ways):
+        wrong.append(f"the provider has no route to {lab.BLOCKS}, so nothing comes back to another IPv6 block")
+    return wrong
+
+
+def devices():
+    wrong = []
+    for number, net in ((HOME, HOME_NET), (GUEST, GUEST_NET)):
+        cards = json.loads(inside(number, "ip", "-json", "address", "show", "dev", "eth0")[1] or "[{}]")
+        have = [a["local"] for a in cards[0].get("addr_info", []) if a.get("scope") == "global"]
+        if not any(a.startswith(f"{net}.") for a in have):
+            wrong.append(f"{NAMES[number]} has no IPv4 address of its network")
+        if not any(ipaddress.ip_address(a) in ipaddress.ip_network(lab.BLOCK) for a in have if ":" in a):
+            wrong.append(f"{NAMES[number]} has no IPv6 address of the provider's block")
+        for version, target in TARGETS.items():
+            if not inside(number, "ping", f"-{version}", "-c", "2", "-W", "2", "-q", target)[0]:
+                wrong.append(f"{NAMES[number]} does not reach the pretend internet over IPv{version}")
+    return wrong
+
+
+def routers():
+    states, ages, builds, wrong = {}, {}, set(), []
+    look = "date +%s.%N && cat /run/routemox/status.json"  # its own clock: the one of this host may be another one
+    for router, number in ROUTERS.items():
+        try:
+            now, _, said = inside(number, "sh", "-c", look)[1].partition("\n")
+            states[router] = state = json.loads(said)
+            ages[router] = float(now) - state["at"]
+        except (ValueError, KeyError):
+            return [f"router {router} says nothing"]
+        builds.add(inside(number, "cat", "/opt/routemox/BUILD")[1])
+    for router, state in states.items():
+        for bad, what in (
+            (ages[router] > FRESH_SECONDS, "has not looked at itself lately"),
+            (state.get("failed") != [], f"has a fault: {state.get('failed')}"),
+            (state.get("unconfirmed") is not False, "waits for a change to be confirmed"),
+            (state.get("leases") != "hot-standby", "does not sync its leases"),
+            (state.get("maintenance", {}).get("router"), "is in maintenance, or the other one is"),
+        ):
+            if bad:
+                wrong.append(f"router {router} {what}")
+    if {s.get("role") for s in states.values()} != {ACTIVE, IDLE}:
+        wrong.append("not exactly one router is active")
+    if len(builds) > 1:
+        wrong.append("the routers have different programs")
+    if len({s.get("settings") for s in states.values()}) > 1:
+        wrong.append("the routers have different settings")
+    return wrong
+
+
+def settings():
+    """Those of the installation. What an earlier test or a try by hand left changes what the next one measures."""
+    try:
+        now = json.loads(inside(ROUTERS["a"], COMMAND, "settings")[1])
+    except ValueError:
+        return ["router a does not tell its settings"]
+    place = mine()
+    fresh = [answers(setup, place)["site"] for setup in ((2, 3, 4) if "other" in place else (2,))]
+    now, *fresh = (meaning.complete(meaning.trim(one)) for one in (now, *fresh))  # an undo writes the defaults too
+    return [] if any(meaning.same(now, one) for one in fresh) else ["the settings are not those of the installation"]
+
+
+LOOKS = (containers, provider, routers, settings, devices)
+
+
+def problems():
+    """Everything that is wrong. Without the containers, there is nothing else to look at."""
+    found = containers()
+    return found or [one for look in LOOKS[1:] for one in look()]
+
+
+# ---- putting right
+
+
+def active():
+    return next((n for n in ROUTERS.values() if inside(n, "cat", "/run/routemox/role")[1].strip() == ACTIVE), None)
+
+
+def repair():
+    """Only after `containers` has found nothing: then all five are the lab's."""
+    if provider():
+        step = lab.provider_settings(None)
+        run(*step.command, stdin=step.stdin)
+        inside(PROVIDER, "systemctl", "daemon-reload")
+        inside(PROVIDER, "systemctl", "restart", *lab.PROVIDER_SERVICES)
+        time.sleep(3)
+        if now := active():  # the block may be another one now
+            inside(now, "networkctl", "reconfigure", "wan")
+    if settings() and (now := active()):  # without an active router, this stays, and is said at the end
+        inside(now, COMMAND, "back", "1")
+        inside(now, COMMAND, "confirm")
+    if not calm(30):
+        for number in (HOME, GUEST):  # they ask for addresses again
+            run(*pct("reboot", number))
+        calm(40)
+
+
+def calm(seconds):
+    """Wait until the routers and the devices are well. Did that come?"""
+    end = time.time() + seconds
+    while routers() or devices():
+        if time.time() > end:
+            return False
+        time.sleep(2)
+    return True
+
+
+def main():
+    if sys.argv[1:] not in ([], ["repair"]):
+        sys.exit(__doc__)
+    found = problems()
+    if found and sys.argv[1:] and not containers():
+        print(*(f"to repair: {one}" for one in found), sep="\n")
+        try:
+            with alone():
+                repair()
+        except BlockingIOError:
+            print("FAILED a test is running, and a repair would disturb it")
+            return True
+        found = problems()
+    print(*([f"FAILED {one}" for one in found] or ["OK the lab is ready"]), sep="\n")
+    return bool(found)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

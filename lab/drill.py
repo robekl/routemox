@@ -4,19 +4,24 @@
 
 The device sends a packet every 50 ms over IPv4 and IPv6, and keeps one connection open to a server on the pretend
 internet, which answers every message. First the active router is stopped dead; then, once it is back, the other one
-gives up in an orderly way.
+gives up in an orderly way. The last lines start with OK or FAILED.
 """
 
 import json
 import os
 import shlex
 import subprocess
+import sys
 import threading
 import time
 
 from names import ACTIVE, HOME, PROVIDER, ROUTERS
 
 SECONDS = 48
+MOST = {
+    "stopped dead": (5, 8),
+    "gave up in order": (2, 5),
+}  # seconds of silence over IPv4 and IPv6: a good second above what was measured
 TARGETS = {4: "198.51.100.1", 6: "2001:db8:ffff::1"}
 
 SERVER = """
@@ -156,5 +161,20 @@ def main():
     return silence, broken  # silence: for each event in order, {what: seconds}
 
 
+def judged(silence, broken):
+    """[(is it good, what)] about what `main` measured"""
+    dead, _, orderly, _ = silence
+    found = [
+        (
+            gaps["ping4"] < MOST[what][0] and gaps["ping6"] < MOST[what][1],
+            f"{what}: silent for {gaps['ping4']} s over IPv4 and {gaps['ping6']} s over IPv6",
+        )
+        for gaps, what in ((dead, "stopped dead"), (orderly, "gave up in order"))
+    ]
+    return [*found, (not broken, f"open connections continue {broken or ''}".rstrip())]
+
+
 if __name__ == "__main__":
-    main()
+    said = judged(*main())
+    print(*(f"{'OK' if ok else 'FAILED'} {what}" for ok, what in said), sep="\n")
+    sys.exit(not all(ok for ok, _ in said))

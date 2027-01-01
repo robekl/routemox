@@ -137,6 +137,8 @@ The pictures show an example installation.
 
 ![The internet page with graphs of download, upload, delay and loss in the last 5 minutes.](docs/images/page-internet.png)
 
+![Graphs of CAKE's four upload tins, Voice, Video, Best Effort and Bulk: queue delay, dropped packets and upload traffic.](docs/images/page-cake-tins.png)
+
 ## Installing
 
 You need a host with Proxmox VE <!-- proxmox -->9 and a spare network port for the modem. With a managed switch, one network

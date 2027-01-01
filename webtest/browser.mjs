@@ -71,7 +71,8 @@ export async function open() {
       await tell("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     };
     const go = async (path, ready) => { await tell("Page.navigate", { url: `${address}/${path}` }); await until((wanted, found) => location.pathname === wanted && document.querySelector(found), `/${path}`, ready); };
-    const shot = async () => Buffer.from((await tell("Page.captureScreenshot", { format: "png" })).data, "base64");
+    // The whole window, or the part of the page that clip names
+    const shot = async (clip) => Buffer.from((await tell("Page.captureScreenshot", { format: "png", ...(clip && { clip, captureBeyondViewport: true }) })).data, "base64");
     await go("", "form");
     await run((given) => fetch("/api/sign-in", given).then(() => true), { method: "POST", headers: { "Content-Type": "application/json", "X-Routemox": "1" }, body: JSON.stringify({ name, password }) });
     return { look, go: (path) => go(path, ".page > *"), run, shot, close };

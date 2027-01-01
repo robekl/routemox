@@ -16,7 +16,7 @@ to it. Packets that conntrack counts as `invalid` are dropped.
 | A network | Private addresses behind the WAN, such as the modem's page at `192.168.100.1` | Accepted only for networks that may open the web page. Others get an error at once |
 | A network | Another network | Dropped, unless you allow it for the whole network (`can_reach`) or for one device (an exception) |
 | A network | A port forward at the public IPv4 address | Accepted for every network with internet access, see [Port forwards from inside](#port-forwards-from-inside) |
-| The internet | A device | Dropped, except for port forwards, ports that you opened for IPv6, and automatic port mappings |
+| The internet | A device | Dropped, except for port forwards, ports that you opened for IPv6, automatic port mappings, and ping over IPv6 with `ping_devices` |
 | Anywhere | Anywhere | Dropped if the source address is wrong: one that does not belong to the network it comes from, or one of your own addresses from the internet |
 
 **Private addresses behind the WAN** are more than the modem's page: the network of another router in front of this one, and services that some
@@ -65,8 +65,9 @@ IPv6 is on after the installation. It works alongside IPv4 and fails over togeth
 - **To open a port,** turn on IPv6 for a port forward. There is no NAT for IPv6, so the firewall opens the port of the device itself
   (`to_port`). It knows the device by the last 64 bits of its address (`ipv6_suffix`), because the prefix can change. So the device needs
   a static interface identifier.
-- **Ping from the internet** reaches no device over IPv6 either. The router itself answers only with `answer_ping`. Messages that IPv6 depends on, such as "packet too big",
-  do get through.
+- **Ping from the internet** reaches no device, unless you turn on `ping_devices` ("Let ping over IPv6 from the internet reach devices" on the page "Internet"). Then echo
+  requests pass to the networks that may use the internet, up to 10 new pings a second. RFC 4890 recommends letting them through because they help to find faults, but others can then find
+  out which addresses are in use. Messages that IPv6 depends on, such as "packet too big", always get through.
 - **An exception for a single device** covers IPv6 only if the device's reservation has an `ipv6_suffix`.
 - **Failover:** IPv6 connections are synced to the idle router too. If the active router loses only its IPv6 internet access, it does not
   hand over.

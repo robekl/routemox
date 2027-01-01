@@ -17,7 +17,7 @@ const PAGES = { access, devices, history, internet, monitoring, networks, ports,
 // Every setting has another value than its default, so one that a form forgets is noticed.
 const settings = {
   routers: 1, domain: "lan.example", inside_addresses: "10.20.0.0/16", sync_addresses: "10.254.0.0/30", reserved_vlans: [7], ipv6_local_prefix: "fd12:3456:789a::/48",
-  connections: { main: { mac: "02:00:00:00:00:01", address: "203.0.113.5/29", gateway: "203.0.113.1", answer_ping: true, drop_private_sources: false, hairpin_nat: { enabled: false, networks_left_out: ["guest"] }, ipv6: { enabled: false, ask_for_prefix: 57 }, shaping: { enabled: true, line: "docsis", upload_kbit: 1000, download_kbit: 2000 } } },
+  connections: { main: { mac: "02:00:00:00:00:01", address: "203.0.113.5/29", gateway: "203.0.113.1", answer_ping: true, drop_private_sources: false, hairpin_nat: { enabled: false, networks_left_out: ["guest"] }, ipv6: { enabled: false, ask_for_prefix: 57, ping_devices: true }, shaping: { enabled: true, line: "docsis", upload_kbit: 1000, download_kbit: 2000 } } },
   networks: {
     home: { vlan: "untagged", third_octet: 10, size: 24, dhcp_pool: "large", lease_minutes: 30, ipv6_subnet: 0, internet: true, can_reach: [], web_page: true, email: false, ssh: true },
     devices: { vlan: 20, third_octet: 20, size: 22, dhcp_pool: "upper", lease_minutes: 720, ipv6_subnet: 1, internet: false, can_reach: ["home"], web_page: true, email: true, ssh: false },

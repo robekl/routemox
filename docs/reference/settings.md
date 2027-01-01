@@ -125,7 +125,7 @@ supported in a future version.
 |---|---|
 | `mac` | The WAN MAC address. Both routers use it, so the provider sees one device |
 | `address`, `gateway` | A static public IPv4 address with its prefix length, and its gateway. Leave out both for DHCP. The address may not overlap with your own networks |
-| `ipv6` | IPv6 by DHCPv6 with prefix delegation, both with DHCP and with a static address. `ask_for_prefix` is the prefix length to request, 48 to 64 |
+| `ipv6` | IPv6 by DHCPv6 with prefix delegation, both with DHCP and with a static address. `ask_for_prefix` is the prefix length to request, 48 to 64. `ping_devices` lets ping from the internet reach devices, see [IPv6](firewall.md#ipv6) |
 | `shaping` | Traffic shaping. When it is on, it needs `upload_kbit` and `download_kbit`. `line` is `conservative`, `docsis` or `ethernet` |
 | `answer_ping` | Answers ping from the internet |
 | `drop_private_sources` | See [Source addresses from the internet](firewall.md#source-addresses-from-the-internet) |
@@ -279,7 +279,7 @@ what is under "Advanced options" on the web page. "On" and "Off" stand for one s
 
 | Function | Easy | Advanced |
 |---|---|---|
-| Internet connection | DHCP or a static address, IPv6 (on) | Prefix length to request, ping from the internet, private source addresses, WAN MAC address |
+| Internet connection | DHCP or a static address, IPv6 (on) | Prefix length to request, ping from the internet to the router, ping over IPv6 to devices, private source addresses, WAN MAC address |
 | Shaping | Off; upload and download rate | Line type |
 | Known attackers | Two lists, both on | A list of your own choice, addresses never blocked |
 | Networks | Name, VLAN ID, access to other networks, and what devices there may use. Buttons for a guest and a smart-home network | Size, third octet, DHCP range, the routers' addresses, lease time |

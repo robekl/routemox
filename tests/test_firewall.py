@@ -63,6 +63,25 @@ def test_only_networks_with_the_web_page_reach_private_addresses_behind_the_inte
     assert passes(site, GUEST, modem, version, state="established")  # it was open before the rules changed
 
 
+def test_ping_over_ipv6_from_the_internet_reaches_devices_only_if_somebody_wants_that(raw):
+    ping = {"version": 6, "proto": "icmpv6", "icmp": "echo-request"}
+    assert not passes(load(raw), INTERNET, HOME, **ping)
+    raw["connections"]["main"].setdefault("ipv6", {})["ping_devices"] = True
+    site = load(raw)
+    for device in (HOME, DEVICES):
+        assert passes(site, INTERNET, device, **ping)
+        assert not passes(site, INTERNET, device, 6, dport=22)
+        assert not passes(site, INTERNET, device, 6, proto="icmpv6", icmp="nd-redirect")
+    for device in (GUEST, CAMERAS):  # one has no IPv6, and the other one no internet access
+        assert not passes(site, INTERNET, device, **ping)
+    raw["networks"]["devices"]["internet"] = False
+    assert not passes(load(raw), INTERNET, DEVICES, **ping)
+    assert not passes(site, GUEST, HOME, **ping)
+    assert not passes(site, INTERNET, HOME, proto="icmp", icmp="echo-request")
+    raw["connections"]["main"]["ipv6"]["enabled"] = False
+    assert not passes(load(raw), INTERNET, HOME, **ping)
+
+
 def test_nothing_is_open_between_networks_by_default(raw):
     del raw["exceptions"], raw["networks"]["home"]["can_reach"]
     site = load(raw)

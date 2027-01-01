@@ -15,6 +15,8 @@ import time
 from drill import pct
 from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, HOME_GATEWAY, PROVIDER, ROUTERS
 
+import lab
+
 OUTSIDE = "198.51.100.1"  # the provider's own server
 CA = "/etc/ssl/certs/ca-certificates.crt"
 failed = False
@@ -162,6 +164,14 @@ except settings.SettingsError as error: print(error)
     return inside(router, "python3", "-c", code, stdin=json.dumps(new))
 
 
+def pings_home():
+    """Does the pretend internet reach the device at home with ping over IPv6?"""
+    start = lab.BLOCKS.split("::")[0]
+    shown = inside(HOME, "ip", "-6", "-o", "address", "show", "dev", "eth0", "scope", "global").split()
+    address = next(a.split("/")[0] for a in shown if a.startswith(start))
+    return " 0% packet loss" in inside(PROVIDER, "ping", "-6", "-n", "-c", "3", "-i", "0.3", "-W", "2", address)
+
+
 def main():
     active = next(
         r for r in ROUTERS.values() if json.loads(inside(r, "cat", "/run/routemox/status.json"))["role"] == ACTIVE
@@ -173,10 +183,13 @@ def main():
     networks = {**now["networks"], "home": {**now["networks"]["home"], "email": True}}
     certificates()
     shaping = {"enabled": True, "download_kbit": 50000, "upload_kbit": 10000}
+    say(not pings_home(), "the internet does not reach a device with ping over IPv6")
+    connection = {**now["connections"]["main"], "shaping": shaping}
+    connection["ipv6"] = {**connection.get("ipv6", {}), "ping_devices": True}
     said = change(
         active,
         {
-            "connections": {"main": {**now["connections"]["main"], "shaping": shaping}},
+            "connections": {"main": connection},
             "networks": networks,
             "reservations": [{"name": "box", "mac": mac, "address": home}],
             "port_forwards": [{"name": "web", "port": 8080, "to": "box", "to_port": 80}],
@@ -188,6 +201,7 @@ def main():
     say(said.startswith("KEPT"), f"every service is switched on: {said}")
     if failed:
         return
+    say(pings_home(), "now it does")
     # The pretend provider uses addresses set aside for examples (RFC 5737). miniupnpd rightly takes those for ones that
     # nobody can reach, so it is told to go on here.
     allow = "echo ext_allow_private_ipv4=yes >>/etc/routemox/miniupnpd.conf && systemctl restart miniupnpd"

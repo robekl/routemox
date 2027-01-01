@@ -50,6 +50,7 @@ DEFAULTS = {
     "connections.*.hairpin_nat.networks_left_out": [],
     "connections.*.ipv6.enabled": True,
     "connections.*.ipv6.ask_for_prefix": 56,
+    "connections.*.ipv6.ping_devices": False,
     "connections.*.shaping.enabled": False,
     "connections.*.shaping.line": "conservative",
     "networks.*.size": SMALLEST_NETWORK,
@@ -310,6 +311,7 @@ class Connection:
     gateway: ipaddress.IPv4Address | None
     ipv6: bool
     ask_for_prefix: int
+    ping_devices: bool  # may the internet ping devices over IPv6?
     answer_ping: bool
     drop_private_sources: bool
     hairpin_nat: bool  # port forwards work from inside too, at the public address
@@ -1013,7 +1015,7 @@ class _Reader:
         if mac and int(mac[:2], 16) & 1:
             self.bad(f"{where}.mac", "multicast-mac")
         address, gateway = self.fixed(c, where, inside, sync)
-        v6 = self.section(c.get("ipv6"), f"{where}.ipv6", {"enabled", "ask_for_prefix"})
+        v6 = self.section(c.get("ipv6"), f"{where}.ipv6", {"enabled", "ask_for_prefix", "ping_devices"})
         inward = f"{where}.hairpin_nat"
         h = self.section(c.get("hairpin_nat"), inward, {"enabled", "networks_left_out"})
         at = f"{where}.shaping"
@@ -1030,6 +1032,7 @@ class _Reader:
             gateway=gateway,
             ipv6=self.get(v6, f"{where}.ipv6", "enabled", bool),
             ask_for_prefix=self.number(v6, f"{where}.ipv6", "ask_for_prefix", *IPV6_BLOCKS),
+            ping_devices=self.get(v6, f"{where}.ipv6", "ping_devices", bool),
             answer_ping=self.get(c, where, "answer_ping", bool),
             hairpin_nat=self.get(h, inward, "enabled", bool),
             hairpin_left_out=self.chosen(h, inward, "networks_left_out", {n: n for n in networks}, "unknown-network"),

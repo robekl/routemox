@@ -486,6 +486,11 @@ def table(settings, router):
     forward += _forbidden(settings)
     # port forwards and automatic mappings
     forward.append(f'iifname "{WAN}" ct status dnat accept')
+    reachable = [i for n in settings.ipv6_networks if n.internet for i in n.interfaces]
+    if settings.wan.ipv6 and settings.wan.ping_devices and reachable:
+        forward.append(
+            f'iifname "{WAN}" oifname {quoted(reachable)} icmpv6 type echo-request limit rate 10/second accept'
+        )
     hairpin = _from_inside(settings)
     forward += hairpin[2]
     for allow in between(settings):

@@ -35,6 +35,9 @@ const broken = (part) => [...document.querySelectorAll(`${part} .tag`)].filter((
 // The prominent button of each card, and the first button of each table row: they add or change something. Says whether a dialog came
 const press = (index) => { const all = [...document.querySelectorAll(".page .head button.main, .page td .buttons button:first-child:not([popovertarget]), .page [data-block], .page [data-by-mac]")]; all[index]?.click(); return [index < all.length, Boolean(document.querySelector("dialog[open]"))]; };
 
+// Somebody who controls the computer by voice says what they see (WCAG 2.2, 2.5.3)
+const unnamed = (part) => [...document.querySelectorAll(`${part} button[aria-label]`)].filter((b) => b.innerText.trim().length > 1 && !b.getAttribute("aria-label").toLowerCase().includes(b.innerText.trim().toLowerCase())).map((b) => [b.innerText, b.getAttribute("aria-label")]);
+
 async function fits(browser, part, where) {
   const all = await browser.run(notes, part);
   assert.deepEqual(all.filter((n) => !n.open || !n.inside || n.narrow), [], `${where}: help notes`);
@@ -42,6 +45,7 @@ async function fits(browser, part, where) {
   assert.deepEqual(await browser.run(flat, part, TOUCH), [], `${where}: fields`);
   assert.equal(await browser.run(bare, part), false, `${where}: menus without an arrow`);
   assert.deepEqual(await browser.run(broken, part), [], `${where}: broken tags`);
+  assert.deepEqual(await browser.run(unnamed, part), [], `${where}: names that differ from what is seen`);
   return all.length;
 }
 

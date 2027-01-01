@@ -86,7 +86,7 @@ export async function history(place, state) {
   };
   const entry = (e, i) => {
     const oldest = i === entries.length - 1, does = admin && h("div", { class: "buttons" }, !oldest && button("Undo", () => undo(e), { "aria-label": `Undo change ${e.number}` }),
-      i > 0 && button("Go back to this", () => back(e), { "aria-label": `Go back to version ${e.number}` }));
+      i > 0 && button("Go back to this", () => back(e), { "aria-label": `Go back to this: version ${e.number}` }));
     return h("li", {}, h("div", { class: "head" }, h("h3", {}, h("span", { class: "tag" }, String(e.number)), ` ${e.label || FACTS.changes[e.kind]}${e.of ? ` (change ${e.of})` : ""}`), does),
       h("p", { class: "quiet" }, `${atTime(new Date(e.at))}, ${e.by}`), !oldest && changes(e));
   };

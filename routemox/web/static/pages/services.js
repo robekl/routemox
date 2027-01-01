@@ -83,7 +83,7 @@ function lookUp(opened, admin, active) {
     const next = { allow: "If it leads to a blocked name, “Never block it” helps.", ask: "If it leads to a blocked name, an administrator can allow it.", internet: "The router may have no internet access.", "other-router": "This router stands by and has no internet access. Look on the page of the active router." }[advice];
     const words = { record: ok.found === false ? `No, but ${ok.asked} does not exist here, because of the local DNS record for ${ok.name}.` : `No. ${ok.asked} has a local DNS record${ok.name === ok.asked ? "" : ` (${ok.name})`}, which comes before all lists.`, list: `Yes, ${ok.asked} is blocked by the list${below}.`, block: `Yes, ${ok.asked} is blocked by you${below}.`, allow: `No. You never block ${ok.asked}${below && `, because ${ok.name} is on your list`}.`, always: `No. Routemox needs ${ok.name}, so it is never blocked.` }[ok.by] ?? none;
     const helps = admin && (unsure || ["list", "block"].includes(ok.by));
-    said.replaceChildren(h("p", { "data-by": ok.by ?? "" }, words), next ? h("p", { "data-advice": advice }, next) : "", helps ? h("div", { class: "buttons" }, button("Never block it", () => allow(ok.asked), { "aria-label": `Never block ${ok.asked}` })) : "");
+    said.replaceChildren(h("p", { "data-by": ok.by ?? "" }, words), next ? h("p", { "data-advice": advice }, next) : "", helps ? h("div", { class: "buttons" }, button("Never block it", () => allow(ok.asked), { "aria-label": `Never block it: ${ok.asked}` })) : "");
   });
   return form;
 }

@@ -125,5 +125,6 @@ export async function devices(place, state, told = []) {
       heads: ["Name", "Address", "MAC address or client ID"], warning: "The device keeps its address until its lease is renewed. Remove port forwards and exceptions that use its name first. Automatic port mapping is turned off if this is its last device.",
       cells: (r) => [h("div", { class: "long" }, r.name, r.note && h("div", { class: "quiet long" }, r.note)), r.address ? mono(r.address) : `Automatic, in ${r.network}`, identity(r)], at: "reservations", get: (s) => s.reservations, renamed: renameDevice, removed: forgetDevice, form: (s, r, i) => reservationForm(s, r, i, found),
     }));
-  said.replaceChildren(...told.map((t) => h("p", { "data-unfinished": true }, t))); // only now, or a screen reader does not say it
+  // a moment later: a screen reader says only what changes in an element that it knows already (MDN, ARIA live regions)
+  if (told.length) setTimeout(() => said.replaceChildren(...told.map((t) => h("p", { "data-unfinished": true }, t))), 50);
 }

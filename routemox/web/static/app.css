@@ -148,7 +148,7 @@ td .buttons { flex-wrap: nowrap; justify-content: flex-end; }
   tr:last-child { border-bottom: 0; }
   td { border: 0; padding: .125rem 0; overflow-wrap: anywhere; }
   td:first-child { font-weight: 600; }
-  td[data-head]:not(:first-child)::before { content: attr(data-head) ": "; color: var(--quiet); }
+  td[data-head]:not(:first-child)::before { content: attr(data-head) ": "; content: attr(data-head) ": " / ""; color: var(--quiet); } /* seen, but not read out: the cell knows its column */
   td .buttons { justify-content: flex-start; margin-top: .375rem; }
 }
 dialog { width: min(34rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 2rem); border: 1px solid var(--edge); border-radius: .875rem; padding: 1.25rem; background: var(--card); color: var(--text); }

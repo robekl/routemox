@@ -978,7 +978,10 @@ test("what did not work at once is said, although the device is blocked", async 
     submit(box().querySelector("form"));
     await settle();
     assert.equal(document.querySelectorAll("dialog").length, 0);
-    assert.equal(root.querySelectorAll("[role='status'] [data-unfinished]").length, lines);
+    const said = root.querySelectorAll("[role='status']"); // empty at first, or a screen reader would not say it
+    assert.equal(root.querySelectorAll("[data-unfinished]").length, 0);
+    await new Promise((done) => { setTimeout(done, 80); });
+    assert.equal(said.reduce((n, one) => n + one.querySelectorAll("[data-unfinished]").length, 0), lines);
     root.remove();
   }
 });

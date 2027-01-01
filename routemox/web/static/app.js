@@ -165,7 +165,7 @@ function tell() {
   else if (job.running) parts = [h("p", {}, `${FROM_JOB[job.kind]}… This takes up to half a minute.`)];
   else if (waiting) {
     const left = `${Math.floor(waiting.seconds / 60)}:${String(waiting.seconds % 60).padStart(2, "0")}`;
-    [kind, parts] = ["warn", [h("p", {}, h("b", {}, `Does everything still work? `), `Change ${waiting.number} by ${waiting.by} is in use and is undone in `, h("span", { class: "clock", "aria-hidden": "true" }, left), "."),
+    [kind, parts] = ["warn", [h("p", {}, h("b", {}, `Does everything still work? `), `Change ${waiting.number} by ${waiting.by} is in use and is undone in `, h("span", { class: "clock", "aria-hidden": "true" }, left), h("span", { class: "unseen", "data-at-most": true }, `at most ${Math.ceil(waiting.seconds / 60)} ${waiting.seconds > 60 ? "minutes" : "minute"}`), "."), // read out once, not every second
       admin && button("Keep it", () => act("confirm", { id: waiting.id }).then(poll), { class: "main" }), admin && button("Undo now", () => act("cancel", { id: waiting.id }).then(poll))]];
   } else if (job.refused?.length) {
     [kind, parts] = ["bad", [h("p", {}, job.refused.map((r) => r.text).join(" ")), button("OK", () => { dismissed = JSON.stringify(job); tell(); })]];

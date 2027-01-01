@@ -12,7 +12,7 @@ import { overview } from "../routemox/web/static/pages/overview.js";
 import { card } from "../routemox/web/static/pages/list.js";
 import { ports } from "../routemox/web/static/pages/ports.js";
 import { days, timeline, wanted } from "../routemox/web/static/pages/timeline.js";
-import { check, closeDialogs, dialog, field, h, input, select } from "../routemox/web/static/ui.js";
+import { ask, check, closeDialogs, dialog, field, h, input, select } from "../routemox/web/static/ui.js";
 
 const form = (...parts) => h("form", {}, h("div", { class: "problems" }), parts);
 const lines = (f) => f.querySelector(".problems").childElementCount;
@@ -515,6 +515,13 @@ test("every event has a line of its own", async () => {
   place.remove();
 });
 
+test("a question is read out with its reasons", () => {
+  ask("Do it anyway?", ["Because of this.", "And that."], "Do it");
+  const box = document.querySelector("dialog"), about = document.getElementById(box.getAttribute("aria-describedby"));
+  assert.equal(about.querySelectorAll("p").length, 2);
+  box.close();
+});
+
 test("the limit is drawn where the scale reaches it", () => {
   for (const [limit, busy, drawn] of [[41000, 39500, 1], [50000, 900, 0], [undefined, 41000, 0]]) {
     const { root, set } = graph(["down", "Download", "rate"], limit), plot = root.querySelector(".plot");
@@ -666,6 +673,9 @@ test("the whole page", async (t) => {
   answers.state = state("3", { waiting });
   answers.confirm = { ok: {} };
   await poll();
+  const limit = bar.querySelector("[data-at-most]"); // for a screen reader, which does not read the clock
+  assert.match(limit.textContent, /\b2\b/);
+  assert.equal(limit.closest("[aria-hidden]"), null);
   await press(bar.querySelector("button.main"));
   assert.deepEqual(asked.filter(([a]) => a === "confirm"), [["confirm", { id: waiting.id }]]);
 

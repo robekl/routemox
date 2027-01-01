@@ -1,4 +1,5 @@
 // WireGuard: the VPN server, and the devices that may use it. Followed: Apple, Disclosure and Feedback; MDN, a (download).
+import { FACTS } from "../facts.js";
 import { advanced } from "../advanced.js";
 import { freeOctet } from "../model.js";
 import { qr } from "../qr.js";
@@ -50,7 +51,7 @@ function showOnce(name, { text, picture, lasting }) {
     if (kept.querySelector("[data-kept='true']")) event.target.remove();
   };
   dialog(`Set up ${name}`, [h("p", {}, "This is shown only now: whoever has it can use your VPN."),
-    h("div", { class: "buttons" }, button("Keep this device", keep, { class: "main", "data-keep-device": true })), kept, h("p", { class: "quiet" }, "First keep the change here. Otherwise it is undone within 2 minutes."),
+    h("div", { class: "buttons" }, button("Keep this device", keep, { class: "main", "data-keep-device": true })), kept, h("p", { class: "quiet" }, `First keep the change here. Otherwise it is undone within ${FACTS.confirm_minutes} minutes.`),
     h("p", {}, "On a phone, open the WireGuard app, add a tunnel, and scan this:"), qr(picture, "QR code for the WireGuard app"),
     h("p", {}, "On a computer, save the file and import it into the WireGuard app."), h("div", { class: "buttons" }, button("Save the file", save, { "data-save": true })),
     !lasting && h("p", { class: "problem", "data-address-may-change": true }, "It connects to your public address of now. If your internet provider gives you another one, this device no longer finds your home. Dynamic DNS prevents that.")], () => true, { action: "Done", keep: true });

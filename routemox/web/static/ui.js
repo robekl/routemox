@@ -92,19 +92,20 @@ export async function whileOff(control, work) {
 
 export function table(caption, heads, rows, empty) {
   if (!rows.length) return h("p", { class: "quiet" }, empty);
-  return h("div", { class: "scroll" }, h("table", {},
+  // On a phone, the rows are shown as cards, and then some browsers no longer tell a screen reader that this is a table (MDN, display)
+  return h("div", { class: "scroll" }, h("table", { role: "table" },
     h("caption", { class: "unseen" }, caption),
-    h("thead", {}, h("tr", {}, heads.map((t) => h("th", { scope: "col" }, t || h("span", { class: "unseen" }, "Actions"))))),
-    h("tbody", {}, rows.map((cells) => h("tr", {}, cells.map((c, i) => h("td", { "data-head": heads[i] || null }, c)))))));
+    h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, heads.map((t) => h("th", { scope: "col", role: "columnheader" }, t || h("span", { class: "unseen" }, "Actions"))))),
+    h("tbody", { role: "rowgroup" }, rows.map((cells) => h("tr", { role: "row" }, cells.map((c, i) => h("td", { role: "cell", "data-head": heads[i] || null }, c)))))));
 }
 
 // A form in a dialog. `save` gets nothing and returns true to close it.
-export function dialog(title, parts, save, { action = "Save", danger = false, keep = false } = {}) {
+export function dialog(title, parts, save, { action = "Save", danger = false, keep = false, about = null } = {}) { // about: the id of the text that says what it is about
   const problems = h("div", { class: "problems", role: "alert" });
   const go = h("button", { type: "submit", class: danger ? "danger" : "main" }, action);
   const form = h("form", { novalidate: true }, h("h2", {}, title), problems, parts,
     h("div", { class: "buttons" }, button(action ? "Cancel" : "Close", () => box.close()), action && go));
-  const box = h("dialog", { "aria-label": title, "data-keep": keep, onclose: () => box.remove() }, form);
+  const box = h("dialog", { "aria-label": title, "aria-describedby": about, "data-keep": keep, onclose: () => box.remove() }, form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     problems.replaceChildren(); // what was wrong with the last try says nothing about this one
@@ -120,7 +121,8 @@ export const closeDialogs = () => { for (const box of document.querySelectorAll(
 
 // words: texts, or elements
 export const ask = (title, words, action, danger) => new Promise((resolve) => {
-  const box = dialog(title, words.map((w) => (typeof w === "string" ? h("p", {}, w) : w)), () => { resolve(true); return true; }, { action, danger });
+  const about = id("about"); // read out with the title: the focus is on a button, below the text
+  const box = dialog(title, h("div", { id: about }, words.map((w) => (typeof w === "string" ? h("p", {}, w) : w))), () => { resolve(true); return true; }, { action, danger, about });
   box.addEventListener("close", () => resolve(false));
 });
 

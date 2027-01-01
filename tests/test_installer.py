@@ -1491,3 +1491,12 @@ def test_which_network_ports_are_free(tmp_path):
         for part in ("", *parts):
             (tmp_path / name / part).mkdir(exist_ok=True)
     assert host_facts.free_cards({"nic2": ["192.0.2.5"]}, tmp_path) == ["nic1"]
+
+
+def test_an_address_that_only_a_later_router_needs_is_pointed_out():
+    said, hosts = [], FakeHosts()
+    has = lambda way_out, addresses: {a: "00:00:5e:00:53:03" for a in addresses if a == "192.168.1.3"}  # noqa: E731
+    replies = iter(("1",))
+    questions = Questions(hosts, read=lambda _: next(replies, ""), say=said.append, who_has=has)
+    assert questions.new().setup == 1  # it goes on
+    assert any("192.168.1.3" in text and "00:00:5e:00:53:03" in text for text in said)

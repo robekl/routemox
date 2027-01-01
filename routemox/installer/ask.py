@@ -104,9 +104,15 @@ class Questions:
         A Proxmox host that has one is told about later."""
         chosen = routers_for(text, network, pool)
         needed = dict(zip(settings.ROUTERS, chosen or map(str, settings.routers_in(network)), strict=True))
-        there = self.who_has(self.hosts.facts[self.hosts.here]["way_out"], [needed[x] for x in letters])
+        there = self.who_has(self.hosts.facts[self.hosts.here]["way_out"], list(needed.values()))
         guests = addresses_of_guests(self.hosts.facts)  # one of them may be the old router, which will be off
-        if taken := {a: mac for a, mac in there.items() if a not in guests}:
+        there = {a: mac for a, mac in there.items() if a not in guests}
+        for address in (needed[x] for x in settings.ROUTERS if x not in letters and needed[x] in there):
+            self.say(
+                f"  A device has {address} now (MAC address {there.pop(address)}). That does no harm with one router. "
+                "A second one that you add later needs this address or another free one."
+            )
+        if taken := there:
             listed = ", ".join(f"{a} (MAC address {mac})" for a, mac in taken.items())
             raise ValueError(
                 f"A device has this address now: {listed}. Choose another one, or turn that device off for now: it "

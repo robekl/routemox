@@ -315,7 +315,8 @@ def test_other_addresses_are_asked_for_when_a_device_has_one_of_the_routers(setu
             said.append(text)
 
     answers = installer.Questions(hosts, read=reply, say=say, who_has=who_has).new()
-    assert bool(said) is again
+    assert (sum("router a and router b" in question for question in asked) > 1) is again
+    assert bool(said) is (busy in "23")  # said all the same, for a second router later
     chosen = answers.site["networks"]["home"].get("router_addresses")
     assert chosen == (["192.168.1.4", "192.168.1.5"] if again else None)
 

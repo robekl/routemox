@@ -167,8 +167,8 @@ def happened(folder, now):
         "b": [
             (94, "started", {}),
             (27, "updated", {"count": 1, "names": ["chrony"]}),
-            (20.03, "silent", {}),
-            (20.02, "active", {"why": "silent"}),
+            (20 + 101 / 3600, "silent", {}),
+            (20 + 97.5 / 3600, "active", {"why": "silent"}),  # 3.5 s later, as measured in the lab
             (20, "answers", {"seconds": 101}),
             (9, "fault", {"what": "dns"}),
             (8.9, "fixed", {"what": "dns", "seconds": 340}),

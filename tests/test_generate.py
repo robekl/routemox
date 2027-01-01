@@ -831,27 +831,19 @@ def test_every_change_of_role_is_reported_once(files):
 
 
 def time_sources(raw, time):
-    """{server: how many sources it gives}, and those that must sign. A pool gives several, a server one."""
-    found, signed = {}, set()
-    for line in generate.files(load({**raw, "time": time}), "a")["/etc/chrony/chrony.conf"].splitlines():
-        kind, *words = line.split() or [""]
-        if kind in ("server", "pool"):
-            found[words[0]] = int(words[words.index("maxsources") + 1]) if kind == "pool" else 1
-            signed |= {words[0]} if "nts" in words else set()
-    return found, signed
+    """{pool: how many of its servers are used}"""
+    text = generate.files(load({**raw, "time": time}), "a")["/etc/chrony/chrony.conf"]
+    lines = [line.split() for line in text.splitlines()]
+    assert not any(words[:1] in (["server"], ["peer"]) for words in lines)
+    return {words[1]: int(words[words.index("maxsources") + 1]) for words in lines if words[:1] == ["pool"]}
 
 
-def test_the_usual_time_servers_are_four_or_more_with_three_signed_operators_and_one_unsigned(raw):
-    found, signed = time_sources(raw, {})
-    operators = {name: name.split(".", 1)[1] if "system76" in name else name for name in found}
-    assert sum(found.values()) >= 4  # or one wrong clock would not be outvoted
-    assert len({operators[name] for name in signed}) >= 3
-    assert found.keys() - signed
-    assert not any(name.endswith((".pool.ntp.org", ".google.com", ".aws.com")) for name in found)
+def test_the_usual_time_servers_are_three_of_routemoxs_own_pool(raw):
+    assert time_sources(raw, {}) == {"routemox.pool.ntp.org": 3}
 
 
 def test_own_time_servers_replace_the_usual_ones(raw):
-    assert time_sources(raw, {"servers": ["ntp.example.com"]}) == ({"ntp.example.com": 4}, set())
+    assert time_sources(raw, {"servers": ["ntp.example.com"]}) == {"ntp.example.com": 4}
 
 
 def test_dhcp_keeps_trying_a_card_that_is_not_up_yet(files):

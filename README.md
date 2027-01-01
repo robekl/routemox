@@ -183,6 +183,11 @@ cd routemox
 | [Security](SECURITY.md) | How to report a weakness |
 | [The lab](docs/lab.md) | Tests with real routers on a Proxmox host |
 
+## NTP Pool
+
+The routers get the time from the [NTP Pool](https://www.ntppool.org), which volunteers run. If you have
+a static public IP address and a permanent internet connection, please consider [joining the pool with a server](https://www.ntppool.org/join.html).
+
 ## License
 
 [MIT](LICENSE). Routemox is an independent project and is not affiliated with Proxmox Server Solutions GmbH.

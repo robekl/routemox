@@ -60,20 +60,17 @@ CHRONY_UNIT = HEADER + lines(
 )
 
 
-# Three operators on several continents. Each says that anybody may use its servers (cloudflare.com/time,
-# netnod.se/nts, system76.com/time, read in December 2026), and their answers are signed (NTS, RFC 8915).
-SIGNED = ("time.cloudflare.com", "nts.netnod.se", "virginia.time.system76.com")
-# Without a signature, for where something on the way lets only ordinary NTP through. NTS also needs TCP port 4460.
-UNSIGNED = ("oregon.time.system76.com", "paris.time.system76.com")
-# Google's servers must not be added: they spread leap seconds out (developers.google.com/time/faq). The names of the
-# NTP Pool need its approval first (ntppool.org/en/vendors.html).
+# Routemox's own name in the NTP Pool, which asks software to use only names it was given (ntppool.org/en/vendors.html).
+# It leads to servers near the asker.
+POOL = "routemox.pool.ntp.org"
+# Three, so that one wrong clock is outvoted. chronyd looks for others until three answer (chrony.conf(5), "pool")
+POOL_SERVERS = 3
 
 
 def time_sources(settings):
-    """The usual ones are five, so one wrong clock is outvoted (RFC 8633, section 3.2, recommends at least four)."""
     if settings.time_servers:
         return [f"pool {s} iburst maxsources 4" for s in settings.time_servers]
-    return [*(f"server {s} iburst nts" for s in SIGNED), *(f"server {s} iburst" for s in UNSIGNED)]
+    return [f"pool {POOL} iburst maxsources {POOL_SERVERS}"]
 
 
 def chrony(settings):
@@ -82,8 +79,6 @@ def chrony(settings):
         allowed.append("::/0")  # as for DNS: the firewall lets only inside networks reach it
     return HEADER + lines(
         *time_sources(settings),
-        # every source counts the same. By default nothing works without the signed ones (chrony.conf(5), "mix")
-        "authselectmode ignore",
         "driftfile /var/lib/chrony/chrony.drift",
         *(f"allow {a}" for a in allowed),
         "cmdport 0",

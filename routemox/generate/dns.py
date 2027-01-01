@@ -60,7 +60,7 @@ def needed(settings):
         kind = providers.PROVIDERS[settings.dns_provider.service]
         links += [link for name in ("API", "UPDATE") if (link := getattr(kind, name, None))]
     hosts = [urlsplit(link).hostname for link in links]
-    hosts += ["deb.debian.org", "security.debian.org", *(settings.time_servers or services.SIGNED + services.UNSIGNED)]
+    hosts += ["deb.debian.org", "security.debian.org", *(settings.time_servers or [services.POOL])]
     if settings.dns_provider and settings.dns_provider.server:
         hosts.append(settings.dns_provider.server)
     if settings.email_provider:

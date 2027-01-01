@@ -136,7 +136,7 @@ export async function services(place, state) {
       heads: ["Name", "Address"], cells: (n) => [fullName(s, n.name), h("span", { class: "mono" }, n.address)],
       at: "dns.names", get: (d) => d.dns.names, form: nameForm,
     }),
-    card(opened, admin, "NTP", "NTP servers", [field("Upstream servers", from, { help: "The usual servers are those of Cloudflare, Netnod and System76, on several continents." }), ownField], (d) => {
+    card(opened, admin, "NTP", "NTP servers", [field("Upstream servers", from, { help: "The usual servers are three near you from the NTP Pool." }), ownField], (d) => {
       d.time = from.value === "own" ? { servers: own.value.split(/[\s,]+/).filter(Boolean) } : {};
       d.time.intercept = time.intercept;
     }),

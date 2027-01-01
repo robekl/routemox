@@ -176,9 +176,10 @@ A reservation gives a device a name, and an address if you want.
 
 ### NTP servers
 
-Without a setting, the router asks five servers that let anybody use them (December 2026): Cloudflare, Netnod in Sweden, and System76 in
-Virginia, Oregon and Paris. The first three sign their answers (NTS). Oregon and Paris do not, so the router still gets the time where
-something on the way lets only ordinary NTP through. All five count the same. Your own list in `time.servers` replaces them.
+Without a setting, the router asks three servers of the [NTP Pool](https://www.ntppool.org), which volunteers run. The name `routemox.pool.ntp.org`
+leads to servers near you. If one stops answering, the router looks for another. While all three answer, one wrong clock is outvoted. Your own list in `time.servers` replaces them.
+
+If you have a static public IP address, you can [add a server to the NTP Pool](https://www.ntppool.org/join.html) yourself.
 
 ## Changing settings
 

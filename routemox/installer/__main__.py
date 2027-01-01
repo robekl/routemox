@@ -27,6 +27,7 @@ from routemox.generate.services import GUARD_SECONDS
 from routemox.handover import PAUSE_SECONDS
 from routemox.history import MISSING, differences
 from routemox.installer import around, plan, update
+from routemox.installer import facts as host_facts
 from routemox.installer.ask import Questions, existing
 from routemox.installer.run import Busy, Hosts
 from routemox.machine import COMMAND
@@ -104,6 +105,10 @@ WORDS = {  # what each problem means
     "other-runs": "this router hears the other one, so that one is not off, and both must change. For a host outside "
     "this cluster, add --host",
     "host-silent": "this host does not answer",
+    "no-dns": "it cannot look up deb.debian.org, so nothing can be downloaded. Under System, DNS in Proxmox, enter a "
+    "DNS server that answers, such as the address of your old router",
+    "no-debian": "it cannot connect to deb.debian.org. If the new container cannot either, the installation stops "
+    "halfway",
     "no-quorum": "its Proxmox cluster has no quorum, so Proxmox starts no container. Start the other hosts. If they "
     "are gone for good, or you want to go on without them for now, run: pvecm expected 1",
     "on-trial": f"an earlier update was cut off. This router goes back by itself. Try again in {AGAIN_MINUTES} minutes",
@@ -297,6 +302,20 @@ def in_the_way(answers, facts, here):
     return around.in_the_way(way_out, {a: whose for a, whose in own.items() if a not in guests})
 
 
+def online(hosts, names):
+    """Each of these hosts that cannot reach Debian's servers: [Problem]. Asked before anything is made: a wrong DNS
+    server, for example from the network in which the host was installed, would otherwise only show in the middle."""
+    found = []
+    for name in names:
+        # one address of each kind is tried, for 4 seconds. So only the question for the name can use up all the time
+        limited = f"timeout {host_facts.ONLINE_SECONDS} python3 -c {shlex.quote(host_facts.ONLINE)}; true"
+        said = hosts.output(name, ("sh", "-c", limited)).split()[-1:]
+        if said != ["yes"]:
+            code = "no-debian" if said in (["no-debian"], ["named"]) else "no-dns"
+            found.append(plan.Problem(name, code, stops=code == "no-dns"))
+    return found
+
+
 def install(args, hosts, questions):
     devices = []
     if args.devices:  # before the questions, so that no answer is lost
@@ -308,6 +327,8 @@ def install(args, hosts, questions):
         devices, wrong = devices_in(args.devices)
         if stop_for(wrong):
             return 1
+    if stop_for(online(hosts, [hosts.here])):  # before the questions, too
+        return 1
     answers = gather(args, hosts, questions)
     if devices:
         answers = with_devices(answers, devices)
@@ -316,6 +337,7 @@ def install(args, hosts, questions):
         already_here([g for _, g in others])
     problems = plan.problems(answers, hosts.facts)
     problems += in_the_way(answers, hosts.facts, hosts.here)
+    problems += online(hosts, dict.fromkeys(p.host for p in answers.places if p.host != hosts.here))
     show(answers, hosts.facts)
     if stop_for(problems):
         return 1

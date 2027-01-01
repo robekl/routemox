@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tarfile
 from dataclasses import replace
 
@@ -66,6 +67,11 @@ class FakeHosts:
 
     def stop(self):
         return []
+
+    def output(self, name, command):
+        if "deb.debian.org" in command[-1]:
+            return "named\nyes\n"
+        raise AssertionError(command)
 
 
 def answered(*replies, hosts=None):
@@ -643,6 +649,8 @@ def answering(facts, site, trial="", version="13.1", **status):
 
     class Answering(FakeHosts):
         def output(self, host_name, command):
+            if "deb.debian.org" in command[-1]:
+                return super().output(host_name, command)
             return "\n".join(line if isinstance(line, str) else json.dumps(line) for line in said)
 
     return Answering(**installed())
@@ -1397,3 +1405,41 @@ def test_a_container_cannot_control_the_terminal():
     assert len(clean) == len(bad)
     assert clean.isprintable()
     assert installer.printable("Zürich – 3 °C") == "Zürich – 3 °C"
+
+
+@pytest.mark.parametrize(
+    "said, code, stops",
+    [
+        ("named\nyes\n", None, None),
+        ("no-dns\n", "no-dns", True),
+        ("", "no-dns", True),  # a DNS server that is not there: the limit ended it
+        ("named\nno-debian\n", "no-debian", False),
+        ("named\n", "no-debian", False),  # the name was found, so its DNS server works
+    ],
+)
+def test_a_host_that_cannot_reach_debian_is_noticed(said, code, stops):
+    hosts = FakeHosts()
+    hosts.output = lambda name, command: said
+    told = [(p.where, p.code, p.stops) for p in installer.online(hosts, ["one"])]
+    assert told == ([("one", code, stops)] if code else [])
+
+
+@pytest.mark.parametrize("blind, asked", [("one", 0), ("two", 1)])
+def test_it_is_noticed_before_the_questions_and_on_the_second_host_before_anything_is_made(monkeypatch, blind, asked):
+    questions, answers = [], answered("3", "two")[0]
+    monkeypatch.setattr(installer, "online", lambda _, names: [plan.Problem(blind, "no-dns")] if blind in names else [])
+    monkeypatch.setattr(installer, "gather", lambda *_: questions.append(1) or answers)
+    monkeypatch.setattr(installer, "in_the_way", lambda *_: [])
+    monkeypatch.setattr(installer, "carry_out", lambda *_, **__: pytest.fail("something was made"))
+    args = argparse.Namespace(devices=None, answers=None, dry_run=False, yes=True)
+    hosts = FakeHosts()
+    hosts.add("two")
+    assert installer.install(args, hosts, None) == 1
+    assert len(questions) == asked
+
+
+def test_what_asks_for_debian_runs_and_says_one_word():
+    for name, said in (("there-is-none.invalid", "no-dns\n"), ("localhost", "named\nno-debian\n")):
+        code = host_facts.ONLINE.replace("deb.debian.org", name).replace("80", "1")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)  # noqa: S603
+        assert done.stdout == said

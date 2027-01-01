@@ -67,7 +67,9 @@ traffic between your networks. Devices keep their addresses.
   - Both routers on one host: a bridge of its own without a network port is best. Make it in Proxmox under Network and leave "Bridge ports" empty.
   - Two hosts: only the ports of the two hosts may carry the sync VLAN. Many small switches without settings pass every VLAN to every port.
     Then use a bridge of its own for the sync link, with a cable from host to host.
-- **Internet access during the installation,** through your old router. The packages come from Debian.
+- **Internet access during the installation,** through your old router. The packages come from Debian. The host needs a DNS server that answers: check it
+  with `getent hosts deb.debian.org`, and change it under System, DNS in Proxmox. A host that was installed in another network often still has the
+  DNS server of that one.
 
 **With two hosts:** hosts in one Proxmox cluster are ready. A cluster is not needed, but without one, root on the first
 host must be able to sign in to the second one with an SSH key. Try it once by hand, `ssh root@ADDRESS`, and accept the

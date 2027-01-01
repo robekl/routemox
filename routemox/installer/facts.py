@@ -32,6 +32,21 @@ def as_json(*command):
         return []
 
 
+# What stands between a host and Debian's servers, in one word. Proxmox gives its own DNS server to a new container.
+ONLINE = """
+import socket
+try: found = socket.getaddrinfo("deb.debian.org", 80, type=socket.SOCK_STREAM)
+except OSError: raise SystemExit(print("no-dns"))
+print("named", flush=True)
+for kind, _, _, _, where in {one[0]: one for one in reversed(found)}.values():
+    try: socket.create_connection(where[:2], 4).close()
+    except OSError: continue
+    raise SystemExit(print("yes"))
+print("no-debian")
+"""
+ONLINE_SECONDS = 20
+
+
 def first_line(path, default=""):
     try:
         return path.read_text().strip()

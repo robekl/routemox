@@ -45,6 +45,47 @@ async function fits(browser, part, where) {
   return all.length;
 }
 
+test("the skip link goes to the content and leaves what was typed", { skip }, async (t) => {
+  const browser = await open();
+  t.after(browser.close);
+  await browser.look(SIZES.computer);
+  await browser.go("devices");
+  const found = await browser.run(async () => {
+    const before = document.querySelector(".page input[type=search]");
+    before.value = "typed";
+    document.querySelector("a.skip").click();
+    await new Promise((done) => { setTimeout(done, 500); });
+    return [document.activeElement.id, document.querySelector(".page input[type=search]") === before, before.value];
+  });
+  assert.deepEqual(found, ["main", true, "typed"]);
+});
+
+test("on a small phone, the bar covers nothing that has the focus, and a page drawn again stays where it was", { skip }, async (t) => {
+  const browser = await open();
+  t.after(browser.close);
+  await browser.look(SIZES.phone);
+  await browser.go("services");
+  const [covered, seen, places] = await browser.run(async () => {
+    const bar = document.getElementById("bar"), wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+    bar.replaceChildren(...[1, 2, 3].map(() => Object.assign(document.createElement("p"), { textContent: "Does everything still work? Change 7 by somebody is in use." })));
+    await wait(100);
+    const all = [...document.querySelectorAll(".page :is(input, select, textarea, button)")].filter((c) => c.checkVisibility()), found = [];
+    for (const c of all.reverse()) { c.focus(); if (c.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom) found.push(c.outerHTML.slice(0, 80)); }
+    document.activeElement.blur();
+    scrollTo(0, 600);
+    const before = scrollY;
+    dispatchEvent(new PopStateEvent("popstate")); // draws the same page again
+    await wait(800);
+    const places = [before, scrollY];
+    document.querySelector(`nav a[href="${location.pathname}"]`).click(); // but who asks for it wants its beginning
+    await wait(800);
+    return [found, all.length, [...places, scrollY]];
+  });
+  assert.deepEqual(covered, []);
+  assert.ok(seen > 20, `${seen}`);
+  assert.ok(places[0] > 300 && Math.abs(places[0] - places[1]) < 5 && places[2] < 100, `${places}`);
+});
+
 // Each size has a browser and an example installation of its own, at the same time
 describe("layout", { concurrency: true }, () => { for (const [name, size] of Object.entries(SIZES)) test(`every page fits on a ${name}`, { skip }, async (t) => {
   const browser = await open();

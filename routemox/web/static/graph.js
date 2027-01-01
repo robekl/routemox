@@ -74,9 +74,11 @@ export function graph([key, name, kind], limit = 0, several = []) {
     point(points[Math.max(0, Math.min(points.length - 1, chosen === null ? points.length - 1 : nearest(points, chosen) + way))][0]);
     aloud.textContent = [...tip.children].map((part) => part.textContent).join(", ");
   });
+  const escape = (e) => { if (e.key === "Escape" && !tip.hidden) leave(); }; // the box covers a part of the graph, also while only the mouse is there (WCAG 2.2, 1.4.13)
+  document.addEventListener("keydown", escape);
   const watch = new ResizeObserver(draw);
   watch.observe(plot);
-  return { root, stop: () => watch.disconnect(), set(next, which, scaled = 0) { // scaled: the highest value of all graphs that have the same scale as this one
+  return { root, stop: () => { watch.disconnect(); document.removeEventListener("keydown", escape); }, set(next, which, scaled = 0) { // scaled: the highest value of all graphs that have the same scale as this one
     points = next;
     least = scaled;
     span = which;

@@ -15,7 +15,9 @@ import { timeline } from "./pages/timeline.js";
 const DRAW = { "": overview, internet, devices, networks, ports, services, access, timeline, history: past };
 const root = document.getElementById("app");
 const bar = h("div", { id: "bar", role: "status" });
-let drawn = 0;
+// it stays on top, and must not cover what has the focus (WCAG 2.2, 2.4.11). On a phone it can be high
+new ResizeObserver(() => document.documentElement.style.setProperty("scroll-padding-top", `${bar.offsetHeight + 12}px`)).observe(bar);
+let drawn = 0, seen = null; // seen: the page that is shown
 let state = null, stop = null, version = null, newest = null, timer = 0, silent = 0, heard = 0, shown = "";
 const RESTART_MS = 60000; // a router that was asked to restart is back sooner
 
@@ -92,7 +94,7 @@ async function begin() {
   const menu = h("nav", { "aria-label": "Pages" }, h("details", { id: "menu", open: matchMedia("(min-width: 50rem)").matches },
     h("summary", {}, "Menu"), h("ul", {}, links),
     h("p", { class: "who" }, `Signed in as ${state.account.name}`, button("Sign out", async () => { const answer = await request("sign-out"); signIn(answer?.ok?.everywhere ? "" : HERE_ONLY); }, { class: "plain" }))));
-  root.replaceChildren(h("a", { class: "skip", href: "#main" }, "Skip to content"), h("header", {}, h("p", { class: "brand" }, "Routemox"), menu),
+  root.replaceChildren(h("a", { class: "skip", href: "#main", onclick: (event) => { event.preventDefault(); document.getElementById("main").focus(); } }, "Skip to content"), h("header", {}, h("p", { class: "brand" }, "Routemox"), menu),
     h("div", { class: "body" }, bar, h("main", { id: "main", tabindex: "-1" })));
   draw();
   poll();
@@ -108,13 +110,18 @@ async function draw() {
     if (a.pathname.slice(1) === path) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  const place = h("div", { class: "page" });
+  const place = h("div", { class: "page" }), held = main.contains?.(document.activeElement), scrolled = path === seen ? globalThis.scrollY : 0;
+  seen = path;
   main.replaceChildren(h("h1", {}, page.name), h("p", { class: "lead" }, page.about),
     h("details", { class: "more" }, h("summary", {}, "More about this"), page.more.map((t) => h("p", {}, t))), place);
   ({ version, newest } = state);
   try {
     const end = await DRAW[path](place, state) ?? null;
-    if (turn === drawn) stop = end;
+    if (turn === drawn) {
+      stop = end;
+      if (scrolled) scrollTo(0, scrolled); // drawn again, perhaps because somebody else changed something
+      if (held && document.activeElement === document.body) main.focus({ preventScroll: true }); // what had the focus is gone, and the keyboard would begin at the top
+    }
     else end?.(); // another page was opened meanwhile
   } catch (error) {
     if (turn !== drawn) return;
@@ -190,6 +197,7 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   if (!matchMedia("(min-width: 50rem)").matches) document.getElementById("menu").open = false;
   if (a.pathname !== location.pathname) history.pushState(null, "", a.pathname);
+  seen = null; // asked for, so it begins at the top, also if it is the same page
   draw().then(() => document.getElementById("main")?.focus());
 });
 addEventListener("popstate", draw);

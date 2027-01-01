@@ -238,6 +238,16 @@ def _private_places(settings):
     return result
 
 
+def _too_long(settings):
+    """NAT-PMP requests for more time than is allowed. miniupnpd shortens the time for PCP only, and grants NAT-PMP any
+    (its natpmp.c and pcpserver.c, 2.3.9). In a request, version 0 is NAT-PMP, and the time is the last of its 12 bytes
+    (RFC 6886, section 3.3). This comes before the rule for known connections, or a second request would get past it."""
+    if not settings.port_mapping.enabled:
+        return []
+    longest = settings.port_mapping.lifetime_seconds[1]
+    return [f"udp dport {PORT_MAPPING_PORT} @th,64,8 0 @th,128,32 > {longest} drop"]
+
+
 def _blocked(settings):
     """A blocked device neither sends to the internet nor gets anything from there, open connections included.
 
@@ -410,6 +420,7 @@ def table(settings, router):
     chain_in = [
         "type filter hook input priority filter; policy drop;",
         'iif "lo" accept',
+        *_too_long(settings),
         # IPv6 cannot work without these; they are only valid from the same network segment (RFC 4890, section 4.4.1)
         "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } "
         "ip6 hoplimit 255 accept",

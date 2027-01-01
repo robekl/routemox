@@ -1,4 +1,5 @@
 import re
+import struct
 
 import pytest
 from conftest import load, problems
@@ -509,6 +510,25 @@ def test_port_mapping_answers_only_listed_devices(site, raw):
     assert not reaches_router(site, DEVICES, "10.10.20.1", proto="udp", dport=5351)
     raw["port_mapping"]["enabled"] = False
     assert not reaches_router(load(raw), console, "10.10.20.1", proto="udp", dport=5351)
+
+
+@pytest.mark.parametrize("state", ["new", "established"])
+def test_nat_pmp_gets_no_port_for_longer_than_allowed(raw, state):
+    """miniupnpd keeps to the limit for PCP only."""
+    raw["port_mapping"]["lifetime_seconds"] = [120, 7200]
+    console = ("vlan20", "10.10.21.52", "")
+
+    def asks(payload):
+        more = {"proto": "udp", "dport": 5351, "state": state, "payload": payload}
+        return reaches_router(load(raw), console, "10.10.20.1", **more)
+
+    def nat_pmp(seconds):
+        return struct.pack("!BBHHHI", 0, 2, 0, 6000, 6000, seconds)
+
+    assert asks(nat_pmp(7200)) and asks(nat_pmp(0))  # 0 closes the port again
+    assert not asks(nat_pmp(7201)) and not asks(nat_pmp(2**32 - 1))
+    assert asks(bytes(2))  # what is the public address?
+    assert asks(struct.pack("!BBHI", 2, 1, 0, 2**32 - 1) + bytes(52))  # PCP: miniupnpd shortens it
 
 
 def test_only_the_partner_is_answered_on_the_link_between_the_routers(site):

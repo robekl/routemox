@@ -400,7 +400,9 @@ def mapping(settings):
         f"min_lifetime={m.lifetime_seconds[0]}",
         f"max_lifetime={m.lifetime_seconds[1]}",
         "system_uptime=yes",
-        "lease_file=/var/lib/routemox/port-mappings",
+        # miniupnpd goes on with what is in this file. 13.2 and older have another name for theirs, without a limit for
+        # NAT-PMP, and those ports close at the update
+        "lease_file=/var/lib/routemox/open-ports",
         f"upnp_table_name={MAPPING_TABLE}",
         f"upnp_nat_table_name={MAPPING_TABLE}",
         "upnp_forward_chain=forward_mapped",

@@ -44,6 +44,22 @@ try:
     a = s.recv(50); print(struct.unpack("!H", a[2:4])[0], struct.unpack("!H", a[10:12])[0] if len(a) >= 12 else "")
 except OSError as e: print("ERROR", type(e).__name__)
 """
+# The same for argv[3] seconds, with PCP if there is an argv[4] (RFC 6887, section 11.1): for how long it got the port
+LONGER = """
+import socket, struct, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2); s.connect((sys.argv[1], 5351))
+port, seconds = int(sys.argv[2]), int(sys.argv[3])
+if sys.argv[4:]:
+    me = bytes(10) + b"\\xff\\xff" + socket.inet_aton(s.getsockname()[0])
+    s.send(struct.pack("!BBHI", 2, 1, 0, seconds) + me + bytes(12) + struct.pack("!B3xHH", 6, port, port) + bytes(16))
+else:
+    for asked in (120, seconds):  # the second one belongs to a known connection
+        s.send(struct.pack("!BBHHHI", 0, 2, 0, port, port, asked))
+        if asked == 120: s.recv(100)
+try:
+    a = s.recv(100); print(struct.unpack("!I", a[4:8] if a[0] == 2 else a[12:16])[0])
+except OSError as e: print("ERROR", type(e).__name__)
+"""
 # Three places outside. Each tells whoever writes to it from which port that came. A fourth, to which nobody has
 # written, then writes there too.
 PLACES = (("198.51.100.1", 7021), ("203.0.113.1", 7022), ("198.51.100.1", 7024))
@@ -265,6 +281,10 @@ def main():
         code, port = (python(HOME, MAP, HOME_GATEWAY, 6000).split() + [""])[:2]
         say(code == "0", f"the listed device may open a port: result {code}, port {port}")
         say(python(PROVIDER, FETCH, outside, 6000).startswith("mapped"), "port 6000 is open now")
+        got = python(HOME, LONGER, HOME_GATEWAY, 6002, 86400)
+        say("ERROR" in got, f"NAT-PMP gets no port for a day: {got}")
+        got = python(HOME, LONGER, HOME_GATEWAY, 6003, 86400, "pcp")
+        say(got == "7200", f"PCP asks for a day and gets {got} seconds")
         answer = python(GUEST, MAP, GUEST_GATEWAY, 6001).split()  # 0: mapped, to whatever port
         say(bool(answer) and answer[0] != "0", f"a device that is not listed may not: {answer}")
 

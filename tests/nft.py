@@ -26,6 +26,7 @@ class Packet:
     sets: tuple = ()  # the addresses that are in every set right now, or ("name", address) for one set
     noted: list = field(default_factory=list)  # the sets that this packet was added to
     locals: tuple = ()  # the addresses of the router
+    payload: bytes = b""  # what follows the UDP header
     own: bool = True  # is `dst` an address of the card it came in on?
 
     @property
@@ -179,6 +180,14 @@ def verdict(rule, p):
         elif word == "meta":
             what, wanted = t.pop(0), t.pop(0)
             ok &= {"l4proto": p.proto, "nfproto": f"ipv{p.version}"}[what] == wanted
+        elif word.startswith("@th,"):  # bits of the packet, counted from the UDP header
+            first, size = (int(n) // 8 for n in word.split(",")[1:])
+            value = p.payload[first - 8 : first - 8 + size]
+            above = t[0] == ">"
+            if above:
+                t.pop(0)
+            number, wanted = int.from_bytes(value, "big"), int(t.pop(0))
+            ok &= len(value) == size and (number > wanted if above else number == wanted)
         elif word == "counter":
             assert t.pop(0) == "name"
             t.pop(0)

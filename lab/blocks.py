@@ -45,7 +45,8 @@ def addresses():
     """{address of a provider's block: how long it is preferred} on the device at home"""
     [card] = json.loads(inside(HOME, "ip", "-6", "-json", "address", "show", "dev", "eth0", "scope", "global"))
     start = lab.BLOCKS.split("::")[0]
-    return {a["local"]: a["preferred_life_time"] for a in card["addr_info"] if a["local"].startswith(start)}
+    found = [a for a in card["addr_info"] if a]  # ip leaves an empty entry for an address of another scope
+    return {a["local"]: a["preferred_life_time"] for a in found if a["local"].startswith(start)}
 
 
 def uses(block):

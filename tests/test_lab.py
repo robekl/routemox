@@ -158,9 +158,9 @@ def scripts(monkeypatch):
     """The lab's own modules, which import each other by name."""
     monkeypatch.syspath_prepend(str(plan.SOURCE / "lab"))
     with mock.patch.dict(sys.modules):
-        for name in ("lab", "names", "drill", "changes", "ready", "run"):
+        for name in ("lab", "names", "drill", "changes", "ready", "run", "blocks"):
             sys.modules.pop(name, None)
-        yield {name: importlib.import_module(name) for name in ("lab", "ready", "run")}
+        yield {name: importlib.import_module(name) for name in ("lab", "ready", "run", "blocks")}
 
 
 def test_every_script_of_the_lab_is_a_test_that_can_be_run_and_is_described(scripts):
@@ -281,6 +281,21 @@ def test_settings_that_also_name_the_defaults_are_those_of_the_installation(made
     """As the file is after an undo."""
     change(made, (made.ready.COMMAND, "settings"), settings.complete)
     assert made.ready.problems() == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "only_new"), [(0, 600, True), (600, 600, False), (0, 0, False), (600, 0, False)]
+)
+def test_a_device_uses_a_block_if_it_prefers_only_that_ones_addresses(scripts, monkeypatch, old, new, only_new):
+    blocks = scripts["blocks"]
+    found = [
+        {"local": "2001:db8:7700:100::5", "preferred_life_time": old},
+        {"local": "2001:db8:7700:200::5", "preferred_life_time": new},
+        {"local": "fd77:7777:7777::5", "preferred_life_time": 600},
+        {},  # the link-local one, which ip leaves out
+    ]
+    monkeypatch.setattr(blocks, "inside", lambda *_: json.dumps([{"addr_info": found}]))
+    assert blocks.uses("2001:db8:7700:200::/56") is only_new
 
 
 def test_a_real_router_with_the_number_and_the_name_of_the_labs_is_left_alone(made, monkeypatch):

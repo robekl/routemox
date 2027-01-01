@@ -15,6 +15,10 @@ const SHAPING = [["delay", "Queue delay, download", "delay", "down-wait"], ["del
 const TINS = [["voice", "Voice"], ["video", "Video"], ["best", "Best Effort"], ["bulk", "Bulk"]];
 const BY_TIN = [["delay", "queue delay", "delay", "-wait"], ["loss", "dropped packets", "drops", "-drops"], ["up", "upload", "rate", ""]]
   .map(([look, what, kind, end]) => TINS.map(([tin, name]) => [look, `${name}, ${what}`, kind, `up-${tin}${end}`]));
+const TOGETHER = [["delay", "Queue delay", "delay"], ["loss", "Dropped packets", "drops"], ["up", "Upload", "rate"]]; // the same three, with all tins in one graph
+const VIEW = "routemox-tins"; // where this browser remembers the choice. It may refuse to, then the choice lasts until the page is left
+const remembered = () => { try { return localStorage.getItem(VIEW); } catch { return null; } };
+const remember = (view) => { try { localStorage.setItem(VIEW, view); } catch { /* see above */ } };
 const valueOf = (point, [, , , name]) => point[1 + FACTS.traffic.indexOf(name)];
 const LINES = { conservative: "Not sure (conservative)", docsis: "Cable modem (docsis)", ethernet: "Fiber or Ethernet (ethernet)" };
 const [largest, smallest] = FACTS.ipv6_blocks, BLOCKS = Array.from({ length: (smallest - largest) / 4 + 1 }, (_, i) => largest + 4 * i); // providers give these sizes
@@ -30,11 +34,14 @@ export async function internet(place, state) {
   const shown = shaping.enabled ? [...GRAPHS, ...SHAPING, ...BY_TIN.flat()] : GRAPHS, limits = shaping.enabled ? { down: shaping.download_kbit, up: shaping.upload_kbit } : {};
   const graphs = shown.map((g) => graph(g, limits[g[3]])), numbers = h("div", {}), admin = state.account.role === "admin";
   const span = select(Object.entries(SPANS).map(([k, [label]]) => [k, label]), "fine");
+  const together = shaping.enabled ? TOGETHER.map((g) => graph(g, 0, TINS.map(([, tin]) => tin))) : [];
+  const view = select([["separate", "Separate graphs"], ["together", "All tins in one graph"]], remembered() === "together" ? "together" : "separate");
   let data = { fine: [], coarse: [] }, timer = 0, gone = false;
   const draw = () => {
     const points = data[span.value];
     const highest = (group) => Math.max(0, ...points.flatMap((p) => group.map((g) => valueOf(p, g) ?? 0)));
     graphs.forEach((g, i) => g.set(points.map((p) => [p[0], valueOf(p, shown[i])]), span.value, highest(BY_TIN.find((group) => group.includes(shown[i])) ?? [])));
+    together.forEach((g, i) => g.set(points.map((p) => [p[0], ...BY_TIN[i].map((one) => valueOf(p, one))]), span.value));
     if (all.open) numbers.replaceChildren(table("Measurements", ["Time", ...shown.map((g) => g[1])], [...points].reverse().map((p) => [atSecond(p[0] * 1000), ...shown.map((g) => show(g[2], valueOf(p, g)))]), "No data yet."));
   };
   const all = h("details", { class: "more", ontoggle: draw }, h("summary", {}, "Show as a table"), numbers);
@@ -56,12 +63,16 @@ export async function internet(place, state) {
   const choose = () => { fixed.hidden = way.value !== "fixed"; };
   way.addEventListener("input", choose);
   choose();
+  const apart = h("div", { class: "side pairs small", "data-tins": "separate" }, graphs.slice(GRAPHS.length + SHAPING.length).map((g) => g.root));
+  const joined = h("div", { class: "side pairs", "data-tins": "together" }, together.map((g) => g.root));
+  const arrange = () => { apart.hidden = view.value === "together"; joined.hidden = !apart.hidden; };
+  view.addEventListener("change", () => { remember(view.value); arrange(); });
+  arrange();
   place.replaceChildren(...[h("div", { class: "head" }, h("h2", {}, "Traffic and quality"), h("label", {}, h("span", { class: "unseen" }, "Time shown"), span)),
     h("div", { class: "side pairs" }, graphs.slice(0, GRAPHS.length).map((g) => g.root)),
     shaping.enabled && [h("h2", {}, "CAKE queues"), h("p", { class: "quiet" }, "Queue delay is how long packets wait in CAKE on this router. During large transfers without CAKE, they would wait longer: uploads in the modem, downloads at your provider. A dropped packet tells its sender to slow down, which is normal during large transfers."),
       h("div", { class: "side pairs", "data-shaping": true }, graphs.slice(GRAPHS.length, GRAPHS.length + SHAPING.length).map((g) => g.root)),
-      h("h2", {}, "CAKE tins of uploads"), h("p", { class: "quiet" }, "CAKE sorts uploads into four queues, called tins, by the DSCP mark of each packet (diffserv4). Voice: EF, VA and CS4 to CS7. Video: AF2x to AF4x, CS2, CS3 and DSCP 4. Bulk: CS1 and LE. Best Effort: everything else, also what has no mark. Each tin has priority up to its share of the upload speed: 25, 50, 6.25 and 100 percent. Downloads have only one tin. The four graphs of one kind have the same scale."),
-      h("div", { class: "side pairs small", "data-tins": true }, graphs.slice(GRAPHS.length + SHAPING.length).map((g) => g.root))], all,
+      h("div", { class: "head" }, h("h2", {}, "CAKE tins of uploads"), h("label", {}, h("span", { class: "unseen" }, "How the tins are shown"), view)), h("p", { class: "quiet" }, "CAKE sorts uploads into four queues, called tins, by the DSCP mark of each packet (diffserv4). Voice: EF, VA and CS4 to CS7. Video: AF2x to AF4x, CS2, CS3 and DSCP 4. Bulk: CS1 and LE. Best Effort: everything else, also what has no mark. Each tin has priority up to its share of the upload speed: 25, 50, 6.25 and 100 percent. Downloads have only one tin. The separate graphs of one kind have the same scale."), apart, joined], all,
     card(opened, admin, "Traffic shaping (SQM)", "Traffic shaping", [
       field("Shape the WAN with CAKE", on, { where: `${at}.shaping.enabled`, help: "CAKE is a Linux queue discipline for smart queue management (SQM). It limits both directions to the speeds below, slightly less than the line can do. So packets wait in the router, and not in the modem or at your provider (bufferbloat). It divides the bandwidth fairly between devices. Uploads also get four priorities by DSCP (diffserv4)." }),
       field("Download, Mbit/s", down, { where: `${at}.shaping.download_kbit`, help: "About 90 to 95 percent of what a speed test shows when nothing else is running." }),
@@ -81,5 +92,5 @@ export async function internet(place, state) {
       s.connections[name] = { ...rest, ...own, mac: mac.value.trim(), ipv6: { ...rest.ipv6, enabled: v6.checked, ask_for_prefix: Number(size.value) }, answer_ping: ping.checked, drop_private_sources: sources.checked };
     }), attackers(opened, admin)].flat(9).filter(Boolean));
   await load();
-  return () => { gone = true; clearTimeout(timer); graphs.forEach((g) => g.stop()); };
+  return () => { gone = true; clearTimeout(timer); [...graphs, ...together].forEach((g) => g.stop()); };
 }

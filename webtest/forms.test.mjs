@@ -682,7 +682,25 @@ test("the queues are shown only while the router shapes traffic", async (t) => {
     const own = structuredClone(settings);
     own.connections.main.shaping = { ...own.connections.main.shaping, enabled, download_kbit: 50000, upload_kbit: 9000 };
     const { root, close } = await visit(t, "internet", own);
-    assert.deepEqual(["", "[data-shaping] ", "[data-tins] "].map((where) => root.querySelectorAll(`${where}.graph`).length), [count + tins, count - 4, tins]);
+    assert.deepEqual(["", "[data-shaping] ", "[data-tins='separate'] ", "[data-tins='together'] "].map((where) => root.querySelectorAll(`${where}.graph`).length), [count + tins + tins / 4, count - 4, tins, tins / 4]);
+    close();
+  }
+});
+
+test("all tins can be in one graph, and the browser remembers that", async (t) => {
+  const own = structuredClone(settings), names = facts.traffic, kept = new Map();
+  own.connections.main.shaping = { ...own.connections.main.shaping, enabled: true, download_kbit: 50000, upload_kbit: 9000 };
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  t.after(() => { delete globalThis.localStorage; });
+  for (const round of [1, 2, 3]) {
+    if (round === 3) globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+    const { root, close } = await visit(t, "internet", own, "admin", true, { fine: [[1200, ...names.map((_, i) => 11 + i)]], coarse: [] });
+    const [apart, joined] = ["separate", "together"].map((view) => root.querySelector(`[data-tins='${view}']`)), choice = root.querySelectorAll("select").find((s) => s.querySelectorAll("option").some((o) => o.value === "together"));
+    assert.deepEqual([apart.hidden, joined.hidden], round === 2 ? [true, false] : [false, true]);
+    enter(choice, "together", "change");
+    assert.deepEqual([apart.hidden, joined.hidden], [true, false]);
+    const values = joined.querySelectorAll(".graph").map((g) => g.querySelectorAll(".legend b").map((b) => names[Number(b.textContent.split(" ")[0]) - 11]));
+    assert.deepEqual(values, ["-wait", "-drops", ""].map((end) => ["voice", "video", "best", "bulk"].map((tin) => `up-${tin}${end}`)));
     close();
   }
 });
@@ -723,7 +741,7 @@ test("each graph shows its own value, and only traffic has a limit", async (t) =
   const own = structuredClone(settings), names = facts.traffic;
   own.connections.main.shaping = { ...own.connections.main.shaping, enabled: true, download_kbit: 50000, upload_kbit: 9000 };
   const { root, close } = await visit(t, "internet", own, "admin", true, { fine: [[1200, ...names.map((_, i) => 11 + i)]], coarse: [] });
-  const graphs = root.querySelectorAll(".graph"), shown = (g) => Number(g.querySelector(".now").textContent.split(" ")[0]);
+  const graphs = root.querySelectorAll(".graph").filter((g) => g.querySelector(".now")), shown = (g) => Number(g.querySelector(".now").textContent.split(" ")[0]);
   const byTin = ["-wait", "-drops", ""].flatMap((end) => ["voice", "video", "best", "bulk"].map((tin) => `up-${tin}${end}`));
   assert.deepEqual(graphs.map((g) => names[shown(g) - 11]), ["down", "up", "delay", "loss", "down-wait", "up-wait", "down-drops", "up-drops", ...byTin]);
   const limits = graphs.map((g) => Number(g.querySelector(".key")?.textContent.split(" ")[1] ?? 0));

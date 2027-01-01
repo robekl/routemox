@@ -30,7 +30,7 @@ test("text can be read in light and dark", () => {
 });
 
 test("controls and lines in graphs can be seen", () => {
-  pairs(3, [["edge", "card"], ["accent", "card"], ["series-down", "card"], ["series-delay", "card"], ["series-loss", "card"]]);
+  pairs(3, [["edge", "card"], ["accent", "card"], ["series-down", "card"], ["series-delay", "card"], ["series-loss", "card"], ["tin-voice", "card"], ["tin-video", "card"], ["tin-best", "card"], ["tin-bulk", "card"]]);
 });
 
 test("every page has a file, one sentence, and more", () => {

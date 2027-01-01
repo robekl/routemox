@@ -19,6 +19,10 @@
   --series-up: light-dark(#f47230, #e76624);
   --series-delay: light-dark(#6a4ce2, #9887ef);
   --series-loss: light-dark(#ec4647, #eb6263);
+  --tin-voice: light-dark(#00a08a, #00a888);
+  --tin-video: light-dark(#9a5b00, #d28e05);
+  --tin-best: light-dark(#e0559a, #e24d8b);
+  --tin-bulk: light-dark(#4b3fb5, #8478ea);
   accent-color: var(--accent);
   font: 100%/1.5 system-ui, sans-serif;
 }
@@ -192,6 +196,16 @@ ins { color: var(--good); text-decoration: none; }
 .key { display: flex; align-items: center; gap: .375rem; margin: 0; font-size: .875rem; }
 .dash { width: 22px; height: 10px; }
 .series { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* Four lines in one graph: no four colors stay apart for everybody where lines cross, so each has its own dashes too */
+.s0 { --series: var(--tin-voice); }
+.s1 { --series: var(--tin-video); stroke-dasharray: 9 4; }
+.s2 { --series: var(--tin-best); stroke-dasharray: 2 3; }
+.s3 { --series: var(--tin-bulk); stroke-dasharray: 9 3 2 3; }
+.s1, .s2, .s3 { stroke-linecap: butt; }
+.dot { stroke-dasharray: none; }
+.single { fill: var(--series); stroke: none; }
+.legend { display: flex; flex-wrap: wrap; gap: .125rem 1rem; margin: 0; padding: 0; list-style: none; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.legend li { display: flex; align-items: center; gap: .375rem; }
 .wash { fill: var(--series); opacity: .12; }
 .dot { fill: var(--series); stroke: var(--card); stroke-width: 2; }
 .tip { position: absolute; top: .25rem; display: grid; padding: .375rem .625rem; background: var(--card); border: 1px solid var(--edge); border-radius: .5rem; pointer-events: none; font-size: .875rem; }

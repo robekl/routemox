@@ -530,6 +530,27 @@ test("the limit is drawn where the scale reaches it", () => {
   }
 });
 
+test("several lines in one graph are told apart without color, and by a screen reader too", () => {
+  const { root, set } = graph(["delay", "Queue delay", "delay"], 0, ["Voice", "Bulk"]), plot = root.querySelector(".plot");
+  Object.assign(plot, { clientWidth: 400, clientHeight: 160 });
+  set([[0, 1, 30], [6, 2, 40], [12, null, 50]], "fine");
+  const lines = plot.querySelectorAll(".series").map((l) => l.getAttribute("class"));
+  assert.deepEqual([lines.length, new Set(lines).size, plot.querySelectorAll(".wash").length], [2, 2, 0]);
+  assert.equal(root.querySelectorAll(".legend .series").length, 2);
+  const said = plot.querySelector("[role='img']").getAttribute("aria-label");
+  for (const word of ["Voice", "Bulk", "50", "2 "]) assert.ok(said.includes(word), word);
+  set([[0, 1, null], [6, null, null], [12, 3, null]], "fine"); // values without neighbors, and a tin without any
+  assert.deepEqual([plot.querySelectorAll(".single").length, plot.querySelectorAll(".series").length], [2, 0]);
+  assert.ok(plot.querySelector("[role='img']").getAttribute("aria-label").includes("Bulk"));
+  const aloud = root.querySelector("[role='status']");
+  root.querySelector(".tip").style = {}; // the pretend page has none
+  assert.equal(aloud.textContent, "");
+  plot.querySelector("[role='img']").dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "ArrowLeft" }));
+  assert.ok(aloud.textContent.includes("Voice"));
+  plot.querySelector("[role='img']").dispatchEvent(new Event("blur"));
+  assert.equal(aloud.textContent, ""); // or it could be come across later, when it is old
+});
+
 test("graphs can share the scale of the highest one", () => {
   const top = (scaled) => {
     const { root, set } = graph(["delay", "Voice", "delay"]), plot = root.querySelector(".plot");

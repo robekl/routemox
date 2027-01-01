@@ -18,6 +18,9 @@ From Apple's Human Interface Guidelines and Mozilla's MDN Web Docs, read in Dece
 | Apple, Offering help, Popovers; MDN, popover, `position-area`, `position-try-fallbacks` | Help is one or two sentences in a popover, not in `title`, which touch, keyboards and screen readers cannot rely on |
 | Apple, Feedback, Loading, Writing; MDN, `status` role, `a` | A state is next to what it is about, and screen readers read out its changes. Links say what they do |
 | Apple, Charts, Charting data | The same kind of value has the same color and scale. The limit of traffic shaping is a dashed line with a legend |
+| Apple, Charts, Charting data, Pop-up buttons; MDN, Use of color | The tins of CAKE can be shown in separate graphs or as lines in one, chosen in a menu. In one graph, the color says which tin it is, so these four colors are others, and each line has its own dashes and a legend |
+| MDN, `status` role, ARIA live regions | The arrow keys read the values of a graph aloud. The element for that is there from the beginning |
+| MDN, `localStorage` | Only for how something is shown. Access can fail, and then the page works without it |
 | MDN, Advanced form styling | `select` with `appearance: none`: Safari on a Mac makes its own much less high |
 | MDN, `input type="email"` | One field for several addresses, which the router checks too |
 | MDN, `aria-describedby`, `wrap`, `overflow-wrap` | "Changed" is read out with the control. A long SSH fingerprint breaks at the edge of a phone's screen |

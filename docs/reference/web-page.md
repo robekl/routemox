@@ -121,7 +121,8 @@ packets are a share of all packets.
 | Best Effort | Everything else, also packets without a mark | 100 percent |
 | Bulk | CS1, LE | 6.25 percent |
 
-Each tin has a graph of its queue delay, its dropped packets and its traffic. The traffic is what devices sent, including packets that CAKE dropped.
+Each tin has a graph of its queue delay, its dropped packets and its traffic. With "All tins in one graph", there is one graph
+for each kind of value, with a line for each tin. The browser remembers this choice, for itself only. The traffic is what devices sent, including packets that CAKE dropped.
 Downloads have only one tin (`besteffort`), because marks from the internet say little.
 
 ### Guest and smart-home networks

@@ -22,6 +22,7 @@ from routemox import (
     ondemand,
     public_keys,
     release,
+    settings,
     timeline,
 )
 from routemox.generate.services import GUARD_SECONDS
@@ -44,6 +45,8 @@ NUMBERS = {
     "most_keys": keys.MOST,
     "logs_fault": live.LOGS_FAULT_SECONDS / 60,
     "logs_wait": logs.WAITS[-1],
+    "mapped_hours": settings.DEFAULTS["port_mapping.lifetime_seconds"][1] / 3600,
+    "mapped_ports": settings.MAPPED_PORTS[0],
     "mdns_kb": mdns.MOST_BYTES / 1000,
     "mdns_packets": mdns.MOST_PACKETS,
     "memory_gb": plan.MEMORY_MB / 1024,

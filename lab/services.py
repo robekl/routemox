@@ -44,6 +44,36 @@ try:
     a = s.recv(50); print(struct.unpack("!H", a[2:4])[0], struct.unpack("!H", a[10:12])[0] if len(a) >= 12 else "")
 except OSError as e: print("ERROR", type(e).__name__)
 """
+# Three places outside. Each tells whoever writes to it from which port that came. A fourth, to which nobody has
+# written, then writes there too.
+PLACES = (("198.51.100.1", 7021), ("203.0.113.1", 7022), ("198.51.100.1", 7024))
+MEET = """
+import json, selectors, socket, sys, time
+pick, end = selectors.DefaultSelector(), time.time() + float(sys.argv[1])
+def at(address, port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((address, port)); return s
+stranger = at("198.51.100.1", 7023)
+for address, port in json.loads(sys.argv[2]):
+    pick.register(at(address, port), selectors.EVENT_READ)
+while time.time() < end:
+    for key, _ in pick.select(1):
+        _, sender = key.fileobj.recvfrom(100)
+        key.fileobj.sendto(f"port {sender[1]}".encode(), sender); stranger.sendto(b"stranger", sender)
+"""
+# From one port to several of them, one after the other: [the outside port that each saw], and if the stranger came
+ASK = """
+import json, socket, sys, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", int(sys.argv[1]))); s.settimeout(0.3)
+found, stranger = [], False
+for to in json.loads(sys.argv[2]):
+    s.sendto(b"x", tuple(to)); found.append(None); end = time.time() + 1
+    while time.time() < end:
+        try: data, sender = s.recvfrom(100)
+        except TimeoutError: continue
+        if data == b"stranger": stranger = True
+        elif sender == tuple(to): found[-1] = int(data.split()[1])
+print(json.dumps([found, stranger]))
+"""
 # SNTP (RFC 5905): stratum, and how far the answer is from this clock in seconds
 TIME = """
 import socket, struct, sys, time
@@ -172,7 +202,25 @@ def pings_home():
     return " 0% packet loss" in inside(PROVIDER, "ping", "-6", "-n", "-c", "3", "-i", "0.3", "-W", "2", address)
 
 
+def translation():
+    """What docs/faq.md says about the NAT type"""
+    one, two, three = PLACES
+    meet = in_background(PROVIDER, MEET, 20, json.dumps(PLACES))
+    time.sleep(1)
+
+    def seen(device, port, *places):
+        return json.loads(python(device, ASK, port, json.dumps(places)))
+
+    ports, stranger = seen(HOME, 40123, one, two)
+    say(ports == [40123, 40123], f"NAT: a device keeps its port, for every destination the same: {ports}")
+    say(not stranger, "NAT: only those that it wrote to can answer, not another port of the same host")
+    first, second = seen(GUEST, 40123, three, one)[0]
+    say(first == 40123 and second not in (None, 40123), f"NAT: a second device with the same port: {first}, {second}")
+    meet.terminate()
+
+
 def main():
+    translation()
     active = next(
         r for r in ROUTERS.values() if json.loads(inside(r, "cat", "/run/routemox/status.json"))["role"] == ACTIVE
     )

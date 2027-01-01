@@ -167,8 +167,8 @@ address. A device at home that uses this name reaches the port forward too, just
 Off after the installation. It lets devices open ports for themselves, with these limits:
 
 - **Only devices that you list,** each with a reserved address, and each only for itself.
-- **Only ports 1024-65535** (`ports`). You can make this range smaller, not larger.
-- **For at most 2 hours,** unless the device renews the mapping. You can change this with `lifetime_seconds`, from 60 seconds to 24 hours.
+- **Only ports from <!-- mapped_ports -->1024 to 65535** (`ports`). You can make this range smaller, not larger.
+- **For at most <!-- mapped_hours -->2 hours,** unless the device renews the mapping. You can change this with `lifetime_seconds`, from 60 seconds to 24 hours.
 - **IPv4 only.** Only a port forward that you add opens a port for IPv6.
 - **No UPnP,** and no setting turns it on. NAT-PMP and PCP are on or off together, because miniupnpd has one switch for both.
 - **After a failover,** a mapping returns when the device next asks for it: the routers do not sync mappings. A change of other settings

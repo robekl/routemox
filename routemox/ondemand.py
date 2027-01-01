@@ -1,4 +1,5 @@
 """The two programs behind the web page run only while someone uses it, because each takes more memory than most others.
+The one that answers monitoring systems does the same.
 
 systemd holds their sockets and starts them with the first request (systemd.socket(5)). Without requests for a while,
 they end by themselves. A request that comes at that moment waits in the socket, and starts the program again.
@@ -11,6 +12,7 @@ import time
 
 WEB_SOCKET = "/run/routemox-web/web.sock"
 CONTROL_SOCKET = "/run/routemox/control.sock"
+MONITOR_SOCKET = "/run/routemox-monitor/monitor.sock"
 IDLE_SECONDS = 600
 PAGE_SECONDS = 15  # both may have to start first
 FIRST = 3  # the number of the first socket that systemd passes on (sd_listen_fds(3))

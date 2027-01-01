@@ -21,6 +21,7 @@ from routemox import (
     attackers,
     blocked,
     blocklist,
+    change,
     handover,
     health,
     link,
@@ -764,6 +765,7 @@ class Watch:
         forced = self.chosen(role, now)
         mine = {
             "router": self.router,
+            "pair": self.site.pair,
             "role": role,
             "failed": health.failures({"firewall": health.firewall, "dhcp": health.dhcp, "dns": self.dns}),
             "internet": active and self.pings.there(),
@@ -777,6 +779,7 @@ class Watch:
             "leaving": self.leaving,
             "alerts": self.alerts.problem,
             "program": self.program,
+            "knows": change.LATER,
             "container": self.container,
             "list": blocklist.there(),
             "attackers": attackers.there(self.site),

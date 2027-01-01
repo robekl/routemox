@@ -1,6 +1,6 @@
 # Comparison
 
-Routemox beside other router software, from each maker's own documentation, source or release notes, read in December 2026.
+Routemox beside other router software, from each maker's own documentation, source or release notes, read in December 2026, and the row about Prometheus in January 2027.
 
 **Yes** · **Part:** an add-on, a manual rule, or only some of it · **–** not found in the documentation, or not
 offered · **No:** the documentation says so · **Planned:** will be supported in a future version of Routemox ·
@@ -54,6 +54,7 @@ offered · **No:** the documentation says so · **Planned:** will be supported i
 | Dynamic DNS | Yes | Part | Yes | Yes | Part | Yes | Yes | Yes |
 | **Monitoring** | | | | | | | | |
 | Per-client traffic | – | Yes | Part | Part | Part | Part | Yes | Part |
+| Metrics for Prometheus | Yes | Part | Part | Yes | Part | ? | – | ? |
 | Email or push alerts | Yes | Yes | Yes | Part | Part | Yes | Part | Yes |
 | **Remote access** | | | | | | | | |
 | WireGuard | Yes | Yes | Part | Yes | Part | Yes | Yes | Yes |
@@ -71,3 +72,5 @@ offered · **No:** the documentation says so · **Planned:** will be supported i
 - UniFi Network 11, UniFi OS 6 (help.ui.com) and Firewalla app 1.70 (help.firewalla.com): only extracts found by search,
   because both sites refuse automated reading. These two columns are the least certain.
 - MikroTik RouterOS 7: manual.mikrotik.com.
+- Metrics for Prometheus: the plugin and package lists of OPNsense (`node_exporter`), pfSense (`node_exporter`) and OpenWrt (`prometheus-node-exporter-lua`), and
+  "Monitoring" in VyOS's documentation.

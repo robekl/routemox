@@ -233,7 +233,7 @@ def test_a_point_has_waits_and_drops_and_the_minutes_too():
         1200, 1400
     ):  # 1000 packets a second leave, and 2 percent are dropped; 4 ms of wait for downloads, 9 for uploads
         n = 1000 * (t - 1200)
-        queues = {"down": [(n, n // 49, 4000, 2 * n)], "up": [(n, n // 49, 9000, 2 * n)]}
+        queues = {"down": [(n, n // 49, 4000, 2 * n, 9 * n)], "up": [(n, n // 49, 9000, 2 * n, 9 * n)]}
         meter.step(t, (t, t), [(t, 0.01)], True, lambda q=queues: q)
     for point in (meter.newest, meter.keep()["coarse"][-1]):
         assert point[5:] == [4.0, 9.0, 2.0, 2.0, *[None] * 12]  # not the four tins of uploads

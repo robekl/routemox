@@ -289,5 +289,5 @@ def test_the_host_key_for_people_is_made_once(place):
 def test_the_sockets_of_the_page_are_turned_on_and_not_its_programs(site):
     """The programs start with the first request, and would otherwise always run."""
     on = setup.services(site)[0]
-    assert {"routemox-web.socket", "routemox-control.socket"} <= set(on)
-    assert not {"routemox-web.service", "routemox-control.service"} & set(on)
+    assert {"routemox-web.socket", "routemox-control.socket", "routemox-monitor.socket"} <= set(on)
+    assert not {"routemox-web.service", "routemox-control.service", "routemox-monitor.service"} & set(on)

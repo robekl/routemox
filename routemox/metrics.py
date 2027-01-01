@@ -133,6 +133,10 @@ def minute(points):
     return values
 
 
+def seconds(milliseconds):
+    return None if milliseconds is None else round(milliseconds / 1000, 6)
+
+
 class Meter:
     def __init__(self, kept=None):
         """kept: what `keep` returned before a restart."""
@@ -196,6 +200,25 @@ class Meter:
         times = sorted({*self.own, *self.theirs})
         return [join([p[t] for p in (self.own, self.theirs) if t in p]) for t in times]
 
+    def now(self):
+        """The newest numbers by name, for monitor.py, which imports nothing from here. Counters began at zero when the
+        card or CAKE was set up."""
+        if not self.mark or not self.newest:
+            return None
+        _, at, count, queue = self.mark
+        values, tins = dict(zip(VALUES, self.newest[1:], strict=True)), {}
+        for way, every in queue.items():
+            if len(every) == 1:  # downloads are not sorted
+                parts = [("all", way, every[0])]
+            else:
+                parts = zip(TINS, TIN_RATES, every, strict=True) if (way, len(every)) == ("up", len(TINS)) else ()
+            tins[way] = {
+                tin: {"bytes": counted[4], "dropped": counted[1], "wait": seconds(values[f"{name}-wait"])}
+                for tin, name, counted in parts
+            }
+        received, sent = count or (None, None)
+        return {"at": at, "values": values, "received": received, "sent": sent, "tins": tins}
+
     def keep(self):
         own, theirs, coarse = (sorted(p.values()) for p in (self.own, self.theirs, self.coarse))
-        return {"own": own, "theirs": theirs, "coarse": coarse, "fine": self.fine()}
+        return {"own": own, "theirs": theirs, "coarse": coarse, "fine": self.fine(), "now": self.now()}

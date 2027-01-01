@@ -49,7 +49,7 @@ all_enabled() { # one by one: with several names, one that is enabled is enough 
 set_up() {
   mkdir -p /etc/routemox && cp "$work/pair.yaml" /etc/routemox/site.yaml && (cd /src && python3 -m routemox setup --router a) &&
     all_enabled nftables systemd-networkd keepalived conntrackd kea-dhcp4-server unbound chrony nginx ssh.socket routemox-ssh.socket \
-      routemox-watch routemox-control.socket routemox-web.socket routemox-guard &&
+      routemox-watch routemox-control.socket routemox-web.socket routemox-monitor.socket routemox-guard &&
     [ "$(systemctl is-enabled networking)" = masked ] && [ "$(systemctl is-enabled radvd)" = disabled ] &&
     [ "$(systemctl is-enabled ssh.service)" = disabled ]
 }
@@ -399,6 +399,7 @@ load() { # settings, router
   check "$label networkd" networkd_accepts
   check "$label units" systemd-analyze verify --man=no chrony.service ssh.socket routemox-control.socket \
     routemox-web.socket routemox-control.service routemox-web.service routemox-watch.service routemox-mdns.service \
+    routemox-monitor.socket routemox-monitor.service \
     systemd-networkd-wait-online.service unattended-upgrades.service routemox-tailscale.service
   if [ -f "$out/etc/apt/preferences.d/routemox-tailscale" ]; then
     check "$label only Tailscale comes from its source" only_tailscale

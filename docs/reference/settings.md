@@ -306,7 +306,7 @@ what is under "Advanced options" on the web page. "On" and "Off" stand for one s
 
 Rules for all functions, also for new ones:
 
-- **The accounts of the web page and blocked devices are not settings:** changes to them count at once, without a trial.
+- **The accounts of the web page, the keys for monitoring and blocked devices are not settings:** changes to them count at once, without a trial.
 - **An update can improve a default, but never touches a value that differs from it.** A value that equals the default is not stored, also if
   you chose it, so it changes with the default. Before it starts, `./install update` shows which defaults change. Under "Advanced options", the web page marks what differs from the default, with a button to go back to it.
 - **Turning a function off keeps its settings** for the next time.

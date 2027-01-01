@@ -10,7 +10,7 @@ import subprocess
 import pytest
 from conftest import SITE, load
 
-from routemox import __main__, attackers, generate, ondemand, settings
+from routemox import __main__, attackers, generate, monitor, ondemand, settings
 from routemox.__main__ import COMMANDS
 from routemox.generate import dns, failover, firewall, services
 
@@ -539,6 +539,30 @@ def test_signing_in_is_limited_for_each_device(files):
     assert not any(w[0] == "proxy_set_header" for w in inside)
 
 
+def test_monitoring_systems_reach_only_the_program_without_rights(raw):
+    """And nginx passes on nothing but what that program needs."""
+    raw["web_page"] = {"http": {"enabled": True}, "https": {"certificate": "lets-encrypt", "name": "r.example.org"}}
+    raw["web_page"]["https"]["terms_accepted"] = True
+    raw["dns_provider"] = {"service": "cloudflare"}
+    text = generate.files(load(raw), "a")["/etc/nginx/conf.d/routemox.conf"]
+    for port, host in ((443, "10.10.10.1"), (443, "r.example.org"), (80, "10.10.10.1")):
+        [(pattern, inside)] = re.findall(
+            r"^  location ~ (\S+) \{\n(.*?)^  \}", server_for(text, port, host), re.S | re.M
+        )
+        for path in (*monitor.WAYS, "/api/v1/", "/api/v1/../state"):
+            assert re.search(pattern, path)
+        for path in ("/api/state", "/metrics2", "/metrics/", "/api/v1", "/static/api/v1/", "/x/metrics"):
+            assert not re.search(pattern, path)
+        said = [line.strip(" ;").split(" ", 1) for line in inside.splitlines()]
+        assert dict(said)["scgi_pass"] == f"unix:{ondemand.MONITOR_SOCKET}"
+        assert {"scgi_pass_request_headers": "off", "scgi_pass_request_body": "off"}.items() <= dict(said).items()
+        assert "proxy_pass" not in inside and "limit_except GET" in inside and "limit_req zone=" in inside
+        assert "access_log off;" in inside  # a monitoring system asks all day
+        passed = dict(rest.split(" ", 1) for word, rest in said if word == "scgi_param")
+        assert passed.pop("CONTENT_LENGTH") == "0" and passed.pop("SCGI") == "1"  # SCGI, section 3
+        assert passed == {"PATH": "$uri", "HTTPS": "$https", "AUTHORIZATION": "$http_authorization"}
+
+
 def test_port_forwards_come_before_mappings_that_devices_ask_for(site):
     """The chain with the lower number is first, and what it translates is not translated again (nft(8), "priority")."""
 
@@ -605,7 +629,7 @@ def test_a_replaced_block_is_withdrawn_at_once(site):
 
 
 def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
-    paths = {"web": ondemand.WEB_SOCKET, "control": ondemand.CONTROL_SOCKET}
+    paths = {"web": ondemand.WEB_SOCKET, "control": ondemand.CONTROL_SOCKET, "monitor": ondemand.MONITOR_SOCKET}
     for name, path in paths.items():
         held, service = (Unit(files[f"/etc/systemd/system/routemox-{name}.{kind}"]) for kind in ("socket", "service"))
         assert held["Socket"]["ListenStream"] == [path]
@@ -621,7 +645,13 @@ def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
     assert Unit(files["/etc/systemd/system/routemox-web.service"])["Unit"]["Wants"] == ["routemox-control.service"]
     web = Unit(files["/etc/systemd/system/routemox-web.service"])["Service"]
     assert web["SupplementaryGroups"] == ["www-data"]
-    assert "RuntimeDirectory" not in web  # it would remove the socket when the program ends
+    watcher = Unit(files["/etc/systemd/system/routemox-monitor.service"])["Service"]
+    for service in (web, watcher):  # they read what comes from the network, so they have no rights
+        assert (service["DynamicUser"], service["PrivateNetwork"]) == (["yes"], ["yes"])
+        assert (service["CapabilityBoundingSet"], service["RestrictAddressFamilies"]) == ([""], ["AF_UNIX"])
+        assert "RuntimeDirectory" not in service  # it would remove the socket when the program ends
+    assert "SupplementaryGroups" not in watcher  # nor may this one ask the program that changes settings
+    assert watcher["StateDirectory"] == [services.MONITOR_STATE.removeprefix("var/lib/")]
 
 
 def test_the_firewall_does_not_depend_on_the_lists_of_attackers(files):

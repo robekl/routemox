@@ -108,6 +108,7 @@ class Pair:
                 "failed": [],
                 "settings": r.changes.version(),
                 "unconfirmed": r.changes.pending() is not None,
+                "knows": change.LATER,
                 "at": self.clock(),
             }
             r.report("status", state)

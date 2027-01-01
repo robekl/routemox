@@ -34,7 +34,7 @@ test("controls and lines in graphs can be seen", () => {
 });
 
 test("every page has a file, one sentence, and more", () => {
-  assert.equal(readdirSync(new URL("pages/", folder)).length - 3, Object.keys(PAGES).length); // attackers.js, list.js and wireguard.js are parts of others
+  assert.equal(readdirSync(new URL("pages/", folder)).length - 4, Object.keys(PAGES).length); // attackers.js, keys.js, list.js and wireguard.js are parts of others
   for (const page of Object.values(PAGES)) assert.ok(page.name && page.about && page.more.length);
 });
 

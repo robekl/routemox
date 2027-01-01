@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from routemox import mdns
 from routemox.generate.common import GATEWAY_LINK_LOCAL, HEADER, WAN, hostname, lines, link_local
 from routemox.machine import COMMAND
-from routemox.ondemand import CONTROL_SOCKET, WEB_SOCKET
+from routemox.ondemand import CONTROL_SOCKET, MONITOR_SOCKET, WEB_SOCKET
 from routemox.settings import ROUTERS, other
 
 MAPPING_TABLE = "routemox_mapping"
@@ -23,6 +23,8 @@ def files(settings, router):
         "/etc/systemd/system/routemox-control.service": CONTROL_UNIT,
         "/etc/systemd/system/routemox-web.socket": WEB_SOCKET_UNIT,
         "/etc/systemd/system/routemox-web.service": WEB_UNIT,
+        "/etc/systemd/system/routemox-monitor.socket": MONITOR_SOCKET_UNIT,
+        "/etc/systemd/system/routemox-monitor.service": MONITOR_UNIT,
         "/etc/systemd/system/routemox-guard.service": GUARD_UNIT,
         "/etc/systemd/system/routemox-mdns.service": MDNS_UNIT,
         "/etc/apt/apt.conf.d/90routemox": UPDATES,
@@ -174,6 +176,45 @@ WEB_UNIT = HEADER + lines(
     "ProtectKernelTunables=yes",
     "ProtectControlGroups=yes",
 )
+# As little as the one for the web page. Its only own folder is for the last use of each key. With DynamicUser=, systemd
+# keeps that below /var/lib/private and makes a link to it (systemd.exec(5), StateDirectory=).
+MONITOR_STATE = "var/lib/routemox-monitor"
+MONITOR_SOCKET_UNIT = held_socket("Routemox: monitoring", MONITOR_SOCKET, "SocketGroup=www-data", "SocketMode=0660")
+MONITOR_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: answers monitoring systems",
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.monitor",
+    *ON_DEMAND,
+    "DynamicUser=yes",
+    f"StateDirectory={MONITOR_STATE.rpartition('/')[2]}",
+    "CapabilityBoundingSet=",
+    "RestrictAddressFamilies=AF_UNIX",
+    "PrivateNetwork=yes",
+    "ProtectHome=yes",
+    "ProtectKernelTunables=yes",
+    "ProtectControlGroups=yes",
+)
+# What nginx passes on (ngx_http_scgi_module), and nothing else of the request. A key cannot be guessed, so the limit is
+# only for the work. Without the log, a monitoring system would fill it.
+MONITORING = (
+    "  location ~ ^(/metrics$|/api/v1/) {",
+    "    limit_except GET { deny all; }",
+    "    limit_req zone=monitoring burst=20 nodelay;",
+    "    limit_req_status 429;",
+    "    access_log off;",
+    "    scgi_pass_request_headers off;",
+    "    scgi_pass_request_body off;",
+    "    scgi_param CONTENT_LENGTH 0;",
+    "    scgi_param SCGI 1;",
+    "    scgi_param PATH $uri;",
+    "    scgi_param HTTPS $https;",
+    "    scgi_param AUTHORIZATION $http_authorization;",
+    f"    scgi_pass unix:{MONITOR_SOCKET};",
+    "  }",
+)
 
 
 def page_names(settings):
@@ -201,6 +242,7 @@ def nginx(settings):
         # because one device can have any number of IPv6 addresses.
         "limit_req_zone $binary_remote_addr zone=sign_in:1m rate=30r/m;",
         "limit_req_zone everyone zone=sign_in_all:1m rate=120r/m;",
+        "limit_req_zone $binary_remote_addr zone=monitoring:1m rate=120r/m;",
         # A name has up to 253 characters, and nginx needs up to 19 bytes more for each (ngx_hash.h). What it takes by
         # itself depends on the processor, and with less it does not start
         "server_names_hash_bucket_size 512;",
@@ -235,6 +277,7 @@ def nginx(settings):
         "    client_max_body_size 8k;",
         f"    proxy_pass http://unix:{WEB_SOCKET}:;",
         "  }",
+        *MONITORING,
         "}",
     ]
     out += passes

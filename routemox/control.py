@@ -23,6 +23,7 @@ from routemox import (
     codes,
     handover,
     health,
+    keys,
     live,
     maintenance,
     names,
@@ -50,7 +51,6 @@ from routemox.machine import read_json
 from routemox.page_facts import FACTS
 
 LONGEST = 1_100_000  # bytes in a request: what the web program accepts, and what it adds
-MOST_GONE = 300  # devices that were here before
 MOST_SHOWN = 20  # addresses of attackers that one device tried to reach
 SAME_AGAIN_SECONDS = 600
 RENEW_SECONDS = 900
@@ -76,6 +76,11 @@ WORDS = {
     "no-alerts": "Turn on email alerts and save first.",
     "test-running": "This is being tried already.",
     "no-such-account": "There is no such account.",
+    "bad-key-name": f"Give the key a name of up to {keys.LONGEST_NAME} characters.",
+    "repeated-key": "There is a key with this name already.",
+    "no-such-key": "There is no key with this name. Somebody may have removed it.",
+    "too-many-keys": f"There can be {keys.MOST} keys. Remove one first.",
+    "https-for-keys": "Open this page with https:// first. Over HTTP others could read the key.",
     "https-only": "Open this page with https:// first. Over HTTP others could read the private key.",
     "https-for-login": "Open this page with https:// first. Over HTTP others could read the password.",
     "https-for-token": "Open this page with https:// first. Over HTTP others could read the token.",
@@ -412,7 +417,7 @@ class Control:
         known = {d["mac"] for d in found}
         kept = read_json(self.changes.kept / "devices.json", {})
         before = {mac: k for mac, k in kept.items() if mac not in known and isinstance(k, dict)}
-        newest = sorted(before, key=lambda mac: before[mac].get("last") or 0, reverse=True)[:MOST_GONE]
+        newest = sorted(before, key=lambda mac: before[mac].get("last") or 0, reverse=True)[: timeline.MOST_LISTED]
         for mac in dict.fromkeys([*(mac for mac in blocks if mac not in known), *newest]):
             about = before.get(mac, {})
             place = {part: about.get(part) or None for part in ("address", "network")}
@@ -903,6 +908,66 @@ class Control:
         self.change_people(change)
         self.note("account-gone", asker, name=given["name"])
 
+    # ---- keys for monitoring systems
+
+    def monitoring_keys(self, given, asker):
+        """Who made each key, and when it was used last. Each router knows only what it answered itself."""
+        used = [self.changes.keys_used()]
+        if self.changes.site().pair:
+            with contextlib.suppress(Unreachable, KeyError):  # or an older version, which has none
+                used.append(self.changes.partner("keys-used")["used"])
+        return [
+            {
+                "name": name,
+                **{part: k.get(part) for part in ("reads", "by", "at")},
+                "used": max((u[k["hash"]] for u in used if k["hash"] in u), default=None),
+            }
+            for name, k in sorted(keys.read(self.changes.folder / keys.FILE).items())
+        ]
+
+    def change_keys(self, change):
+        def make():
+            known = keys.read(self.changes.folder / keys.FILE)
+            change(known)
+            return json.dumps(known).encode()
+
+        self.changes.share(keys.FILE, make)
+
+    def key_new(self, given, asker):
+        """Returns the key, which is shown once. given: `name`, and `devices` if it may read those too"""
+        self.here()
+        if not asker["https"]:
+            refuse("https-for-keys")
+        name = given.get("name")
+        name = tidy(name) if isinstance(name, str) else ""
+        if not 1 <= len(name) <= keys.LONGEST_NAME:
+            refuse("bad-key-name")
+        key, reads = keys.new_key(), [keys.STATUS, *([keys.DEVICES] if given.get("devices") is True else [])]
+
+        def change(known):
+            if name in known:
+                refuse("repeated-key")
+            if len(known) >= keys.MOST:
+                refuse("too-many-keys")
+            known[name] = {"hash": keys.hashed(key), "reads": reads, "by": asker["name"], "at": int(self.clock())}
+
+        change(keys.read(self.changes.folder / keys.FILE))  # what cannot work is said before the password is asked for
+        if not self.proved_again(given, asker):
+            refuse("password-first")
+        self.change_keys(change)
+        self.note("key-new", asker, name=name)
+        return key
+
+    def key_remove(self, given, asker):
+        self.here()
+
+        def change(known):
+            if known.pop(given.get("name"), None) is None:
+                refuse("no-such-key")
+
+        self.change_keys(change)
+        self.note("key-gone", asker, name=given["name"])
+
     # ---- the second factor
 
     def both_know(self):
@@ -1027,6 +1092,9 @@ ACTIONS = {
     "test-alert": (ADMIN, Control.test_alert),
     "tailscale": (ADMIN, Control.tailscale),
     "people": (ADMIN, Control.people),
+    "keys": (ADMIN, Control.monitoring_keys),
+    "key-new": (ADMIN, Control.key_new),
+    "key-remove": (ADMIN, Control.key_remove),
     "backup": (ADMIN, Control.backup),
     "renew-now": (ADMIN, Control.renew_now),
     "vpn-device": (ADMIN, Control.vpn_device),

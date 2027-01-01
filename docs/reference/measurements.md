@@ -33,6 +33,7 @@ disk cache is left out.
 
 - **What takes the memory** without the DNS blacklist: Routemox's own watch service 16 MB, the DNS server 14 MB, all other services
   together 24 MB, and about 9 MB that the host's kernel keeps for the container's programs. With the blacklist, the DNS server takes 97 MB.
+- **The program that answers monitoring systems** takes 6.4 MB while something asks at least every 10 minutes, and nothing otherwise (January 2027, `lab/monitoring.py`).
 - **Disk cache:** ZFS keeps it in the memory of the host. On other storage, it counts as additional memory of the container, and the kernel
   gives it back when memory is needed.
 - **Disk and processor:** up to 456 MB of disk space and 4 percent of one processor core.

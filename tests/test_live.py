@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import load
 
-from routemox import __main__, attackers, blocklist, download, handover, health, live
+from routemox import __main__, attackers, blocklist, change, download, handover, health, live
 from routemox.change import Changes
 
 HOUR = 3600
@@ -491,6 +491,7 @@ def test_every_step_looks_after_the_attackers_and_tells_which_lists_are_here(raw
 
     def look(mine, now):
         assert mine["attackers"] == "the id" and mine["forced"] == "chosen"
+        assert set(change.LATER) <= set(mine["knows"])  # or the other router leaves these files out of the comparison
         raise Stop
 
     monkeypatch.setattr(w, "look_after_attackers", look)

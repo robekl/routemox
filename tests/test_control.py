@@ -26,6 +26,8 @@ from routemox import (
     certificate,
     change,
     control,
+    keys,
+    monitor,
     ondemand,
     public_keys,
     settings,
@@ -33,6 +35,7 @@ from routemox import (
     web,
 )
 from routemox.change import EMAIL_LOGIN, Refused
+from routemox.generate import services
 
 PASSWORD, WRONG = "correct horse battery", "wrong"
 
@@ -477,6 +480,112 @@ def test_someone_removed_is_gone_from_the_other_router_at_once(service):
     service.ask("remove-person", name="sam")
     assert set(service.b.accounts.all()) == {"admin", "viewer"}
     assert service.pair.a.changes.digest() == service.pair.b.changes.digest()
+
+
+# ---- keys for monitoring systems
+
+
+def key_file(router):
+    return router.root / "etc/routemox" / keys.FILE
+
+
+def may(router, key):
+    return keys.whose(keys.read(key_file(router)), f"Bearer {key}")
+
+
+def test_a_new_key_counts_on_both_routers_and_only_its_hash_is_kept(service):
+    key = service.ask("key-new", name=" Home  Assistant ", devices=True, password=PASSWORD)["ok"]
+    for router in (service.pair.a, service.pair.b):
+        assert may(router, key)["reads"] == [keys.STATUS, keys.DEVICES]
+        assert key not in key_file(router).read_text()
+        assert key_file(router).stat().st_mode & 0o777 == 0o644  # monitor.py has no rights
+    assert service.pair.a.changes.digest() == service.pair.b.changes.digest()
+    [shown] = service.ask("keys")["ok"]
+    assert (shown["name"], shown["by"], shown["used"]) == ("Home Assistant", "admin", None)
+    assert key not in json.dumps(shown) and keys.hashed(key) not in json.dumps(shown)
+
+
+@pytest.mark.parametrize("devices", [False, None, "true", 1])
+def test_a_key_reads_the_devices_only_if_that_was_asked_for(service, devices):
+    key = service.ask("key-new", name="x", devices=devices, password=PASSWORD)["ok"]
+    assert may(service.pair.a, key)["reads"] == [keys.STATUS]
+
+
+def test_a_key_needs_https_the_password_and_the_active_router(service):
+    """A browser that was left signed in must not be enough for somebody to go on reading for good."""
+    assert codes(service.ask("key-new", name="x")) == {"password-first"}
+    assert codes(service.ask("key-new", name="x", password=WRONG)) == {"not-your-password"}
+    assert codes(service.ask("key-new", https=False, name="x", password=PASSWORD)) == {"https-for-keys"}
+    assert codes(service.ask("key-new", at=service.b, name="x", password=PASSWORD)) == {"not-active"}
+    assert codes(service.ask("key-remove", at=service.b, name="x")) == {"not-active"}
+    assert not key_file(service.pair.a).exists()
+
+
+@pytest.mark.parametrize("name", [None, "", "  ", 5, ["x"], "x" * (keys.LONGEST_NAME + 1)])
+def test_a_key_needs_a_name(service, name):
+    assert codes(service.ask("key-new", name=name, password=PASSWORD)) == {"bad-key-name"}
+
+
+def test_two_keys_cannot_have_one_name_and_there_is_a_limit(service):
+    first = service.ask("key-new", name="0", password=PASSWORD)["ok"]
+    assert codes(service.ask("key-new", name="0", password=PASSWORD)) == {"repeated-key"}
+    assert may(service.pair.a, first)
+    for n in range(1, keys.MOST):
+        assert "ok" in service.ask("key-new", name=str(n), password=PASSWORD)
+    assert codes(service.ask("key-new", name="more", password=PASSWORD)) == {"too-many-keys"}
+
+
+def test_a_removed_key_is_gone_on_both_routers(service):
+    key, other = (service.ask("key-new", name=n, password=PASSWORD)["ok"] for n in ("x", "y"))
+    assert "ok" in service.ask("key-remove", name="x")
+    assert codes(service.ask("key-remove", name="x")) == {"no-such-key"}  # asked twice
+    for router in (service.pair.a, service.pair.b):
+        assert not may(router, key) and may(router, other)
+
+
+def test_a_key_removed_while_the_other_router_is_off_does_not_come_back(service):
+    key, pair = service.ask("key-new", name="x", password=PASSWORD)["ok"], service.pair
+    pair.b.up = False
+    pair.clock.now += 60
+    assert "ok" in service.ask("key-remove", name="x")
+    assert may(pair.b, key)
+    pair.b.up = True
+    pair.beat()
+    assert pair.b.changes.catch_up() == []
+    assert not may(pair.b, key)
+
+
+def test_an_older_router_does_not_try_to_catch_up_for_ever(service):
+    """It cannot keep the file, so the two would never be the same."""
+    pair = service.pair
+    older = dict(json.loads((pair.a.root / "run/routemox/partner.json").read_text()))
+    del older["knows"]
+    pair.a.report("partner", older)
+    before = pair.a.changes.digest()
+    assert "ok" in service.ask("key-new", name="x", password=PASSWORD)
+    pair.a.report("partner", older)
+    assert pair.a.changes.digest() == before
+    pair.beat()  # it was updated, and says that it knows the file
+    assert pair.a.changes.digest() != before
+
+
+def test_the_last_use_is_that_of_either_router(service):
+    key = service.ask("key-new", name="x", password=PASSWORD)["ok"]
+    for router, at in ((service.pair.a, 5), (service.pair.b, 9)):
+        file = router.root / services.MONITOR_STATE / monitor.USED
+        file.parent.mkdir(parents=True)
+        file.write_text(json.dumps({keys.hashed(key): at, "gone": 99}))
+    assert service.ask("keys")["ok"][0]["used"] == 9
+    service.pair.b.up = False
+    assert service.ask("keys")["ok"][0]["used"] == 5
+
+
+def test_who_made_and_removed_a_key_is_written_down(service):
+    service.ask("key-new", name="x", password=PASSWORD)
+    service.ask("key-remove", name="x")
+    service.ask("key-remove", name="x")
+    told = [(n["kind"], n["name"], n["by"]) for n in accounts.notes(service.changes.running) if "key" in n["kind"]]
+    assert told == [("key-new", "x", "admin"), ("key-gone", "x", "admin")]
 
 
 def test_accounts_are_changed_on_the_active_router(service):

@@ -4,6 +4,7 @@ import { TAILSCALE_PROBLEMS } from "../words.js";
 import { atTime, ask, button, check, dialog, field, h, input, lines, readRows, select, table, whileOff } from "../ui.js";
 import { advanced } from "../advanced.js";
 import { qr } from "../qr.js";
+import { monitoringKeys } from "./keys.js";
 import { card, open } from "./list.js";
 import { wireguard } from "./wireguard.js";
 
@@ -259,7 +260,7 @@ export async function access(place, state) {
     about && h("p", { class: days < 30 ? "problem" : "quiet" }, about),
     h("p", { class: "quiet" }, "Choose the networks that may open this page under Networks."),
   ], (s) => { s.web_page = { https: { ...s.web_page.https, enabled: https.checked, certificate: which.value, terms_accepted: terms.checked, ...(own.value.trim() && { name: own.value.trim() }) }, http: { enabled: http.checked } }; },
-  () => (which.value === "custom" && (texts.certificate || texts.key) ? { certificate: texts.certificate ?? "", key: texts.key ?? "" } : {})), sshCard(opened, admin), away.node, nameCard(opened, admin, state.active), ...wireguard(opened, admin, state.active), ownPassword(), secondFactor(state.account, () => { document.dispatchEvent(new CustomEvent("changing")); if (admin) people(others, state.account.name); }), others);
+  () => (which.value === "custom" && (texts.certificate || texts.key) ? { certificate: texts.certificate ?? "", key: texts.key ?? "" } : {})), sshCard(opened, admin), away.node, nameCard(opened, admin, state.active), ...wireguard(opened, admin, state.active), ownPassword(), secondFactor(state.account, () => { document.dispatchEvent(new CustomEvent("changing")); if (admin) people(others, state.account.name); }), others, ...(admin ? [monitoringKeys()] : []));
   try {
     if (admin) await people(others, state.account.name);
   } catch (error) {

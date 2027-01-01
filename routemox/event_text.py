@@ -131,6 +131,8 @@ EVENTS = {
     "recovery-new": lambda e: f"{e['name']} made new recovery codes.",
     "second-on": lambda e: f"{e['by']} turned on two-factor sign-in for {e['name']}.",
     "second-off": lambda e: f"{e['by']} turned off two-factor sign-in for {e['name']}.",
+    "key-new": lambda e: f"{e['by']} made the monitoring key “{e['name']}”.",
+    "key-gone": lambda e: f"{e['by']} removed the monitoring key “{e['name']}”.",
     "blocked": blocked,
     "allowed": lambda e: f"{e['by']} allowed {device(e)} to use the internet again.",
     "settings": settings,

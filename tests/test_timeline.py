@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from routemox import accounts, live, release, settings, timeline
+from routemox import accounts, live, monitor, release, settings, timeline
 from routemox.generate import services
 from routemox.history import Entry
 from routemox.timeline import Log, Recorder, Timeline, everything
@@ -346,6 +346,53 @@ def test_one_router_writes_a_device_down_whoever_looks_first(a, idle):
     idle.timeline.receive(a.timeline.mine.events)
     idle.seconds(60)
     assert device_events(a, idle) == [("device-new", MAC)]
+
+
+def listed(router):
+    return {d["mac"]: d for d in json.loads((router.folder / "run" / monitor.LISTED).read_text())["devices"]}
+
+
+def test_monitoring_systems_get_each_device_once(a):
+    a.seconds(20, {})
+    a.leases = [lease(), lease(now=NOW - 30) | {"subnet-id": 20, "ip-address": "10.10.20.99"}]
+    a.seconds(40, {})
+    there = listed(a)[MAC]
+    assert (there["here"], there["network"], there["last_renewal"]) == (True, "home", a.leases[0]["cltt"])
+    assert not listed(a).keys() - {MAC, *(r.mac for r in a.site.reservations)}
+
+
+def test_a_device_that_left_stays_on_the_list_of_monitoring_systems(a):
+    """Home Assistant wants to know that somebody is away, not that there is no such device."""
+    a.leases = [lease()]
+    a.seconds(40, {})
+    name, last = listed(a)[MAC]["name"], listed(a)[MAC]["last_renewal"]
+    a.leases = []
+    a.seconds(60, {})
+    assert (listed(a)[MAC]["here"], listed(a)[MAC]["name"], listed(a)[MAC]["last_renewal"]) == (False, name, last)
+
+
+def test_not_every_device_that_was_ever_here_is_on_that_list(a, monkeypatch):
+    monkeypatch.setattr(timeline, "MOST_LISTED", 2)
+    a.leases = [lease(f"02:00:00:00:01:0{n}") | {"ip-address": f"10.10.10.3{n}"} for n in range(5)]
+    a.seconds(40, {})
+    assert sum(d["here"] for d in listed(a).values()) == 5
+    a.leases = []
+    a.seconds(60, {})
+    assert len([mac for mac in listed(a) if mac.startswith("02:00:00:00:01")]) == 2
+
+
+def test_while_dhcp_does_not_answer_nobody_has_left(a):
+    a.leases = [lease()]
+    a.seconds(40, {})
+    a.leases = None
+    a.seconds(60, {})
+    assert listed(a)[MAC]["here"]
+
+
+def test_reservations_are_on_the_list_of_monitoring_systems(a):
+    a.seconds(40, {})
+    [r, *_] = [r for r in a.site.reservations if r.mac]
+    assert (listed(a)[r.mac]["name"], listed(a)[r.mac]["here"]) == (r.name, False)
 
 
 def test_a_device_the_other_router_did_not_get_to_is_written_down_by_this_one(idle):

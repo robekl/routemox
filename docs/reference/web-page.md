@@ -87,6 +87,7 @@ A browser that someone left signed in must not be enough to get control for good
 - a change of SSH access, Tailscale, WireGuard, or dynamic DNS and its DNS provider, also by undoing a change
 - giving anybody a one-time password, also for a new account
 - setting up two-factor sign-in, making new recovery codes, or turning it off
+- making a key for [monitoring](monitoring.md)
 
 **A signed-in browser alone can still change the other settings,** such as the certificate or HTTP, and remove accounts and networks.
 

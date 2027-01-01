@@ -49,6 +49,7 @@ def services(site):
         "routemox-watch.service": True,
         "routemox-control.socket": True,
         "routemox-web.socket": True,
+        "routemox-monitor.socket": True,
         "apt-daily-upgrade.timer": True,
         "ssh.service": False,  # the socket starts it, on the link between the routers only
         **dict.fromkeys(ACTIVE_ONLY, False),

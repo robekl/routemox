@@ -9,6 +9,7 @@ import { advanced, marks } from "../routemox/web/static/advanced.js";
 import { graph } from "../routemox/web/static/graph.js";
 import { internet } from "../routemox/web/static/pages/internet.js";
 import { overview } from "../routemox/web/static/pages/overview.js";
+import { monitoringKeys } from "../routemox/web/static/pages/keys.js";
 import { card } from "../routemox/web/static/pages/list.js";
 import { ports } from "../routemox/web/static/pages/ports.js";
 import { days, timeline, wanted } from "../routemox/web/static/pages/timeline.js";
@@ -145,6 +146,60 @@ test("one's own account gets no one-time password, and one for someone else stay
   assert.equal(document.querySelectorAll("dialog").length, 1);
   document.querySelector("dialog").close();
   place.remove();
+});
+
+test("a key for monitoring is shown once, and a removed one is asked about first", async () => {
+  const known = [{ name: "Prometheus", reads: ["status"], by: "me", at: 5, used: null }];
+  answers.keys = () => ({ ok: known });
+  answers["key-new"] = ({ name, password }) => (password ? { ok: `key-of-${name}` } : { refused: [{ code: "password-first", text: "x", final: true }] });
+  answers["key-remove"] = { ok: null };
+  location.protocol = "https:";
+  const place = monitoringKeys(), sent = (action) => asked.slice(mine).filter(([a]) => a === action).map(([, given]) => given), mine = asked.length;
+  document.body.append(place);
+  await settle();
+  assert.equal(place.querySelectorAll("[data-remove-key]").length, 1);
+  place.querySelector("[data-add-key]").dispatchEvent(new Event("click"));
+  const form = document.querySelector("dialog form"), [name, devices] = form.querySelectorAll("input");
+  assert.equal(devices.checked, false); // who is at home is told only to those that need it
+  name.value = " Home ";
+  devices.checked = true;
+  form.dispatchEvent(new Event("submit"));
+  await settle();
+  const again = document.querySelectorAll("dialog form").at(-1);
+  again.querySelector("input").value = "right";
+  again.dispatchEvent(new Event("submit"));
+  await settle();
+  assert.deepEqual(sent("key-new"), [{ name: "Home", devices: true }, { name: "Home", devices: true, password: "right" }]);
+  closeDialogs(); // when a session ends, for example
+  assert.equal(document.querySelector("[data-key]").textContent, "key-of-Home");
+  document.querySelector("dialog").close();
+  place.querySelector("[data-remove-key]").dispatchEvent(new Event("click"));
+  await settle();
+  assert.deepEqual(sent("key-remove"), []);
+  document.querySelector("dialog form").dispatchEvent(new Event("submit"));
+  await settle();
+  assert.deepEqual(sent("key-remove"), [{ name: "Prometheus" }]);
+  place.remove();
+});
+
+test("over HTTP, no key can be added", async () => {
+  answers.keys = { ok: [] };
+  location.protocol = "http:";
+  const place = monitoringKeys();
+  await settle();
+  assert.equal(place.querySelector("[data-add-key]"), null);
+  assert.ok(place.querySelector("[data-needs-https]"));
+});
+
+test("only an admin sees the keys for monitoring", async () => {
+  answers.settings = { ok: { settings: { networks: {} }, defaults, version: "1", has: {}, certificate: null } };
+  answers.people = answers.keys = { ok: [] };
+  for (const role of ["admin", "viewer"]) {
+    const place = h("div", {}), mine = asked.length;
+    await access(place, { account: { name: "me", role } });
+    assert.equal(place.querySelectorAll("[data-monitoring]").length, role === "admin" ? 1 : 0);
+    assert.equal(asked.slice(mine).some(([action]) => action === "keys"), role === "admin");
+  }
 });
 
 test("the router may want the password again", async () => {

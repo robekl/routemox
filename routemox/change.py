@@ -21,7 +21,9 @@ from routemox import (
     apply,
     effects,
     handover,
+    keys,
     link,
+    monitor,
     offsite,
     public_keys,
     public_name,
@@ -35,6 +37,7 @@ from routemox.blocked import Blocked
 from routemox.blocklist import Blocklist
 from routemox.generate.failover import HOLD_FILE
 from routemox.generate.services import HOST_KEY as HOST_KEY_FILE
+from routemox.generate.services import MONITOR_STATE
 from routemox.handover import ACTIVE, FRESH_SECONDS, IDLE, Refusal
 from routemox.history import MISSING, Conflict, Entry, History, differences, take_back
 from routemox.link import Unreachable
@@ -54,14 +57,18 @@ EMAIL_LOGIN = "secrets/email-login"
 HOST_KEY = [HOST_KEY_FILE.removeprefix("/etc/routemox/") + end for end in ("", ".pub")]
 BACKUP_KEY = [offsite.KEY + end for end in ("", ".pub")]
 # These need no trial, and they change by themselves or without the settings: a page that is open does not mind
-ALONE = (accounts.FILE, *acme.AUTOMATIC)
+ALONE = (accounts.FILE, keys.FILE, *acme.AUTOMATIC)
 PRIVATE = (
     *("tls/built-in.crt", "tls/built-in.key", *HOST_KEY, *CUSTOM, EMAIL_LOGIN, accounts.FILE, accounts.KEY),
     *BACKUP_KEY,
     public_name.SECRET,
     wireguard.KEY,
+    keys.FILE,
     *acme.AUTOMATIC,
 )
+# 13.2 and older do not know these. Each router says in its report that it does
+LATER = (keys.FILE,)
+READABLE = (keys.FILE,)  # for monitor.py, which has no rights. Only hashes are in it
 # What the install script decides. Going back, or restoring a backup from elsewhere, leaves these alone.
 INSTALLED = ("routers", "sync_addresses", "reserved_vlans")
 
@@ -167,8 +174,15 @@ class Changes:
 
     def digest(self):
         """Equal on both routers when neither has anything the other one lacks, and both use the same settings."""
-        everything = self.version(), self.history.ids(), self.history.complete(), sorted(self.private().items())
+        files = sorted((name, about) for name, about in self.private().items() if name not in self.unknown_there())
+        everything = self.version(), self.history.ids(), self.history.complete(), files
         return hashlib.sha256(repr(everything).encode()).hexdigest()[:16]
+
+    def unknown_there(self):
+        """Private files that the other router's version does not know. They must not count, or it would try to catch up
+        again and again."""
+        partner = read_json(self.running / "partner.json", {})
+        return [name for name in LATER if name not in partner.get("knows", ())] if partner else []
 
     def behind(self):
         """Nothing is waiting, and the settings in use are not the newest ones: using them failed or was cut short."""
@@ -322,7 +336,8 @@ class Changes:
             if data is None:
                 (self.folder / name).unlink(missing_ok=True)
             else:
-                write_private(self.folder / name, base64.b64decode(data, validate=True))
+                put = write if name in READABLE else write_private
+                put(self.folder / name, base64.b64decode(data, validate=True))
 
     def share(self, name, data):
         """Write a private file that needs no trial, such as the accounts, and hand it to the other router. If that one
@@ -354,6 +369,10 @@ class Changes:
     def use_now(self, name):
         if name == acme.PEM:
             self.run("systemctl", "reload", "nginx")
+
+    def keys_used(self):
+        """{hash of a monitoring key: when it was last used on this router}"""
+        return monitor.uses(self.root / MONITOR_STATE)
 
     def remember_times(self, times):
         if times:
@@ -796,6 +815,8 @@ class Changes:
             offsite.Offsite(self).hear(given)
         elif verb == "blocked":
             return {"devices": Blocked(self).hear(given.get("devices"))}
+        elif verb == "keys-used":
+            return {"used": self.keys_used()}
         elif verb == "tailscale":
             return tailscale.state(self.site(), self.root, self.run)
         else:

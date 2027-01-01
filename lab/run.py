@@ -32,6 +32,7 @@ TESTS = {
     "discovery": None,
     "letters": None,
     "signin": None,
+    "monitoring": None,
     "intercept": None,
     "tunnel": None,
     "copies": None,

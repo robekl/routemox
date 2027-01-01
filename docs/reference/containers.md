@@ -174,7 +174,8 @@ So every new version of Routemox must work beside each version that was released
 - **What it knows:** `routemox setup` goes on writing down its services (`services.json`) and its generated files (`files.json`). The other
   version turns off or removes what it does not know.
 - **A new private file** counts in `Changes.private` only while a setting is on that older versions refuse. Otherwise the fingerprints of the
-  two routers differ, and the older one tries to catch up again and again.
+  two routers differ, and the older one tries to catch up again and again. If there is no such setting, as for the keys of monitoring systems,
+  the file is named in `LATER` in `routemox/change.py`: it then counts only once the other router says in its report that it knows the file.
 
 **What an older router keeps although it does not know it:** new facts in an entry of the history, in a block of a device, in an account and in the
 report that the routers send each other every second, and new kinds of changes and events. So a new version may add those, with these limits:

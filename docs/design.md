@@ -43,7 +43,7 @@ Most functions are done by well-known programs, nearly all of them from Debian:
 Routemox itself is the part around them. It turns the settings into the configuration of each program, watches whether everything works,
 decides when to hand over, and serves the web page. It is written in Python and needs no database. See
 [Containers, installation and updates](reference/containers.md), [DNS, NTP and device discovery](reference/dns.md) and
-[Web page, timeline and email alerts](reference/web-page.md).
+[Web page, timeline and email alerts](reference/web-page.md). Other programs can read its state, see [Monitoring](reference/monitoring.md).
 
 ## One router or two
 

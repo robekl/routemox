@@ -87,6 +87,7 @@ that an older version set up. If it is something else, add a look for it to `lab
 | `discovery.py` | mDNS between two networks, and what must stay in its own |
 | `letters.py` | Email alerts: a test, one that waits for the provider, and none twice |
 | `signin.py` | SSH to the routers: which keys, from which networks, and what happens to open sessions |
+| `monitoring.py` | What can be read with a key and what cannot, also through a handover. With `prometheus` behind it, Prometheus itself reads the numbers |
 | `remote.py` | Tailscale: one name for the active router, SSH through it, and a handover. Needs an account of your own |
 | `intercept.py` | DNS and NTP queries to other servers, and what is left out |
 | `tunnel.py` | WireGuard with a real tunnel: from the internet, through handovers, and a device that is removed |

@@ -678,11 +678,11 @@ test("the addresses for alerts are shown, and stay when something else is saved"
 });
 
 test("the queues are shown only while the router shapes traffic", async (t) => {
-  for (const [enabled, count] of [[true, 8], [false, 4]]) {
+  for (const [enabled, count, tins] of [[true, 8, 12], [false, 4, 0]]) {
     const own = structuredClone(settings);
     own.connections.main.shaping = { ...own.connections.main.shaping, enabled, download_kbit: 50000, upload_kbit: 9000 };
     const { root, close } = await visit(t, "internet", own);
-    assert.deepEqual([root.querySelectorAll(".graph").length, root.querySelectorAll("[data-shaping] .graph").length], [count, count - 4]);
+    assert.deepEqual(["", "[data-shaping] ", "[data-tins] "].map((where) => root.querySelectorAll(`${where}.graph`).length), [count + tins, count - 4, tins]);
     close();
   }
 });
@@ -724,14 +724,15 @@ test("each graph shows its own value, and only traffic has a limit", async (t) =
   own.connections.main.shaping = { ...own.connections.main.shaping, enabled: true, download_kbit: 50000, upload_kbit: 9000 };
   const { root, close } = await visit(t, "internet", own, "admin", true, { fine: [[1200, ...names.map((_, i) => 11 + i)]], coarse: [] });
   const graphs = root.querySelectorAll(".graph"), shown = (g) => Number(g.querySelector(".now").textContent.split(" ")[0]);
-  assert.deepEqual(graphs.map((g) => names[shown(g) - 11]), ["down", "up", "delay", "loss", "down-wait", "up-wait", "down-drops", "up-drops"]);
+  const byTin = ["-wait", "-drops", ""].flatMap((end) => ["voice", "video", "best", "bulk"].map((tin) => `up-${tin}${end}`));
+  assert.deepEqual(graphs.map((g) => names[shown(g) - 11]), ["down", "up", "delay", "loss", "down-wait", "up-wait", "down-drops", "up-drops", ...byTin]);
   const limits = graphs.map((g) => Number(g.querySelector(".key")?.textContent.split(" ")[1] ?? 0));
-  assert.deepEqual(limits, [50, 9, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(limits, [50, 9, ...graphs.slice(2).map(() => 0)]);
   const all = root.querySelector("details.more");
   all.open = true;
   all.dispatchEvent(new Event("toggle"));
   assert.equal(all.querySelectorAll("th").length, 1 + names.length);
-  assert.deepEqual(all.querySelectorAll("tbody td, td").slice(-names.length).map((c) => Number(c.textContent.split(" ")[0])), names.map((_, i) => 11 + i));
+  assert.deepEqual(all.querySelectorAll("tbody td, td").slice(-names.length).map((c) => Number(c.textContent.split(" ")[0])), graphs.map(shown)); // the table has the order of the graphs
   close();
 });
 

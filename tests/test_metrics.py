@@ -8,7 +8,7 @@ import pytest
 from routemox import metrics
 from routemox.metrics import COARSE_POINTS, FINE, FINE_POINTS, Meter
 
-UNSHAPED = [None] * 4
+UNSHAPED = [None] * 16
 
 
 def run(meter, seconds, start=1200, rate=1000, answers=lambda t: 0.01, active=True, other=None, base=0):
@@ -96,13 +96,13 @@ def test_a_restart_keeps_the_points():
 
 def cake(dev, *tins, waiting=0):
     """As `tc` shows it: (packets, dropped, average wait in microseconds, ACKs left out, bytes that wait) for each
-    priority class, and how many packets wait in all of them"""
+    priority class, and how many packets wait in all of them. Each packet has 1,000 bytes."""
     names = ("sent_packets", "drops", "avg_delay_us", "ack_drops", "backlog_bytes")
     return {
         "kind": "cake",
         "dev": dev,
         "qlen": waiting,
-        "tins": [dict(zip(names, (*t, 0, 0)[:5], strict=True)) for t in tins],
+        "tins": [{**dict(zip(names, (*t, 0, 0)[:5], strict=True)), "sent_bytes": 1000 * t[0]} for t in tins],
     }
 
 
@@ -125,14 +125,14 @@ def test_the_queues_as_tc_shows_them(monkeypatch):
     other = {"kind": "noqueue", "dev": "inside", "options": {}}
     found = look(monkeypatch, json.dumps([other, *BEFORE, cake("eth9", (1, 1, 1))]))
     assert found == {
-        "up": [(0, 0, 0, 0), (6166, 0, 1, 6166), (0, 0, 0, 0), (1, 0, 0, 1)],
-        "down": [(10803, 14, 5603, 10817)],
+        "up": [(0, 0, 0, 0, 0), (6166, 0, 1, 6166, 6_166_000), (0, 0, 0, 0, 0), (1, 0, 0, 1, 1000)],
+        "down": [(10803, 14, 5603, 10817, 10_817_000)],
     }
 
 
 def test_what_did_not_leave_the_queue_does_not_count(monkeypatch):
     shown = json.dumps([cake("wan", (300, 10, 7, 20, 6000), (40, 0, 7, 0, 2000), (5, 0, 7), waiting=100)])
-    assert look(monkeypatch, shown) == {"up": [(195, 10, 7, 300), (15, 0, 7, 40), (5, 0, 7, 5)]}
+    assert look(monkeypatch, shown) == {"up": [(195, 10, 7, 300, 300_000), (15, 0, 7, 40, 40_000), (5, 0, 7, 5, 5000)]}
 
 
 def shaped(before, after):
@@ -235,8 +235,35 @@ def test_a_point_has_waits_and_drops_and_the_minutes_too():
         n = 1000 * (t - 1200)
         queues = {"down": [(n, n // 49, 4000, 2 * n)], "up": [(n, n // 49, 9000, 2 * n)]}
         meter.step(t, (t, t), [(t, 0.01)], True, lambda q=queues: q)
-    assert meter.newest[5:] == [4.0, 9.0, 2.0, 2.0]
-    assert meter.keep()["coarse"][-1][5:] == [4.0, 9.0, 2.0, 2.0]
+    for point in (meter.newest, meter.keep()["coarse"][-1]):
+        assert point[5:] == [4.0, 9.0, 2.0, 2.0, *[None] * 12]  # not the four tins of uploads
+
+
+def test_each_tin_of_uploads_has_its_own_values():
+    """A minute of them too, where a tin with little traffic counts little, and nothing if the tins are others."""
+    meter, names = Meter(), metrics.VALUES
+    for t in range(1200, 1400):
+        n = t - 1200
+        # packets that left, dropped, average wait, packets that came, bytes that came
+        tins = [
+            (100 * n, 0, 9000, 100 * n, 12500 * n),
+            (0, 0, 0, 0, 0),
+            (900 * n, 100 * n, 2000, 1000 * n, 125_000 * n),
+        ]
+        meter.step(t, (t, t), [(t, 0.01)], True, lambda q=[*tins, (0, 0, 70, 0, 0)]: {"up": q, "down": q})
+    for point in (meter.newest, meter.keep()["coarse"][-1]):
+        told = dict(zip(names, point[1:], strict=True))
+        assert [told[f"up-{t}"] for t in metrics.TINS] == [100.0, 0.0, 1000.0, 0.0]
+        assert [told[f"up-{t}-wait"] for t in metrics.TINS] == [9.0, None, 2.0, None]
+        assert [told[f"up-{t}-drops"] for t in metrics.TINS] == [0.0, None, 10.0, None]
+
+
+def test_tins_of_a_queue_that_was_made_anew_have_no_values():
+    before = [(5, 0, 9, 5, 5000)] * 4
+    after = [(9, 0, 9, 9, 9000)] * 3
+    assert metrics.by_tin(before, [*after, (1, 0, 9, 1, 1000)], 6) == [None] * 12
+    assert metrics.by_tin(before, [*after, (9, 0, 9, 9, 400)], 6) == [None] * 12  # more packets than before, but small
+    assert metrics.by_tin(before, after, 6) == metrics.by_tin(None, before, 6) == [None] * 12
 
 
 def test_the_queues_are_read_only_once_for_each_point():
@@ -248,7 +275,8 @@ def test_the_queues_are_read_only_once_for_each_point():
 
 def test_shaping_is_no_sum_of_both_routers():
     one, two = [6, 1, 1, 1, 1, 4.0, 4.0, 0.0, 1.0], [6, 1, 1, 1, 1, 2.0, None, 1.0, None]
-    assert metrics.join([one, two])[1:] == [2, 2, 1.0, 1.0, 3.0, 4.0, 0.5, 1.0]
+    one, two = [*one, *[1.0] * 4, *[2.0] * 8], metrics.whole(two)  # the other one has an older version
+    assert metrics.join([one, two])[1:] == [2, 2, 1.0, 1.0, 3.0, 4.0, 0.5, 1.0, *[1.0] * 4, *[2.0] * 8]
 
 
 def test_points_of_a_version_without_shaping():

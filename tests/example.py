@@ -215,6 +215,10 @@ def traffic(now):
                 [t, round(down, 1), round(up, 1), round(9 + 3 * wave, 1), 0 if t // step % 17 else 16.7]
                 + [round(5 * down / LIMITS[0], 1), round(5 * up / LIMITS[1], 1)]
                 + [0.3 if down == LIMITS[0] else 0, 0.2 if up == LIMITS[1] else 0]
+                # the tins: Bulk, Best Effort, Video, Voice
+                + [round(up * share, 1) for share in (0.05, 0.75, 0.15, 0.05)]
+                + [round(most * up / LIMITS[1], 1) for most in (9, 6, 1.5, 0.4)]
+                + [0, 0.3 if up == LIMITS[1] else 0, 0, 0]
             )
     return points
 

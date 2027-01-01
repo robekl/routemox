@@ -112,6 +112,18 @@ that also check internet access, see [Losing internet access](failover.md#losing
 While traffic shaping is on, there are also graphs of its queues. The queue delay is calculated from two readings of CAKE's counters. Dropped
 packets are a share of all packets.
 
+**Uploads have graphs for each tin too.** CAKE sorts them into four queues, called tins, by the DSCP mark of each packet (`diffserv4`, tc-cake(8)):
+
+| Tin | DSCP marks | Share of the upload speed up to which it has priority |
+|---|---|---|
+| Voice | EF, VA, CS4 to CS7 | 25 percent |
+| Video | AF2x, AF3x, AF4x, CS2, CS3, and DSCP 4, the old mark for low delay | 50 percent |
+| Best Effort | Everything else, also packets without a mark | 100 percent |
+| Bulk | CS1, LE | 6.25 percent |
+
+Each tin has a graph of its queue delay, its dropped packets and its traffic. The traffic is what devices sent, including packets that CAKE dropped.
+Downloads have only one tin (`besteffort`), because marks from the internet say little.
+
 ### Guest and smart-home networks
 
 Two buttons open the form for a new network, filled in: a free VLAN ID and range, internet access, and no access to other networks. For

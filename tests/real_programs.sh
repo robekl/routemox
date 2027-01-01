@@ -257,7 +257,16 @@ shape() {
   ip link show ifb4wan >/dev/null 2>&1 || ip link add ifb4wan type ifb || return 77
   ip link set ifb4wan up
   tc qdisc replace dev wan root cake || return 77 # this kernel has no CAKE
-  tc -batch /etc/routemox/shaping.tc
+  tc -batch /etc/routemox/shaping.tc || return 1
+  # Are the tins of uploads in the order of metrics.TINS? Each has its own share of the speed (tc-cake(8), diffserv4)
+  (cd /src && tc -json -statistics qdisc show dev wan | python3 -c '
+import json, sys
+from routemox import metrics
+[cake] = [q for q in json.load(sys.stdin) if q["kind"] == "cake"]
+rates = [t["threshold_rate"] for t in cake["tins"]]
+parts = {"bulk": 1 / 16, "best": 1, "video": 1 / 2, "voice": 1 / 4}
+print("the share of each tin:", [round(r / max(rates), 3) for r in rates])
+sys.exit([round(r / max(rates), 2) for r in rates] != [round(parts[t], 2) for t in metrics.TINS])')
 }
 
 blocks_devices() { # what blocked.py tells nft: twice, with a pause, a block for good, and an address

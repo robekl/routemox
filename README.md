@@ -106,7 +106,7 @@ computer of its own.
 | **Maintenance mode** | Keeps one router on standby while you work on it or on its Proxmox host. |
 | **Device discovery** | Optional: phones find printers, televisions and speakers in another network (mDNS), but only those that they may reach. |
 | **DNS and NTP interception** | Optional: the router also answers queries that devices send to other DNS servers or time servers. |
-| **Traffic shaping** | Optional: CAKE (SQM) keeps the queue on the WAN short in both directions, so latency stays low during large transfers. Live graphs show the queue delay and the dropped packets. |
+| **Traffic shaping** | Optional: CAKE (SQM) keeps the queue on the WAN short in both directions, so latency stays low during large transfers. Live graphs show the queue delay and the dropped packets, for uploads in each of CAKE's four tins. |
 | **NTP and email** | A time server, and an outgoing mail relay for printers and other devices. |
 | **Email alerts** | Optional: the routers tell you when one takes over, when internet access was lost, when something has a fault, when a device tried to reach a known attacker, or when a new device appears. |
 | **Safe changes** | The router on standby tries each change first and checks by itself that all its services work. Only if they do, the active router uses the change too. A single router tries and checks the change itself. The web page then asks you to confirm that everything still works. Without your confirmation within <!-- confirm -->2 minutes, the previous settings come back by themselves. If both routers were changed while they could not reach each other, you choose which settings count. A preview shows beforehand what a change does and what it interrupts. History with undo, and a backup file. |

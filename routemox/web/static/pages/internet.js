@@ -11,6 +11,10 @@ import { card, open } from "./list.js";
 const GRAPHS = [["down", "Download", "rate", "down"], ["up", "Upload", "rate", "up"], ["delay", "Delay", "delay", "delay"], ["loss", "Loss", "loss", "loss"]];
 // Only while the router shapes traffic.
 const SHAPING = [["delay", "Queue delay, download", "delay", "down-wait"], ["delay", "Queue delay, upload", "delay", "up-wait"], ["loss", "Dropped packets, download", "drops", "down-drops"], ["loss", "Dropped packets, upload", "drops", "up-drops"]];
+// The four queues of uploads in CAKE, the most urgent one first (tc-cake(8), diffserv4).
+const TINS = [["voice", "Voice"], ["video", "Video"], ["best", "Best Effort"], ["bulk", "Bulk"]];
+const BY_TIN = [["delay", "queue delay", "delay", "-wait"], ["loss", "dropped packets", "drops", "-drops"], ["up", "upload", "rate", ""]]
+  .map(([look, what, kind, end]) => TINS.map(([tin, name]) => [look, `${name}, ${what}`, kind, `up-${tin}${end}`]));
 const valueOf = (point, [, , , name]) => point[1 + FACTS.traffic.indexOf(name)];
 const LINES = { conservative: "Not sure (conservative)", docsis: "Cable modem (docsis)", ethernet: "Fiber or Ethernet (ethernet)" };
 const [largest, smallest] = FACTS.ipv6_blocks, BLOCKS = Array.from({ length: (smallest - largest) / 4 + 1 }, (_, i) => largest + 4 * i); // providers give these sizes
@@ -23,13 +27,14 @@ function kbit(control) {
 
 export async function internet(place, state) {
   const opened = await open(), [[name, wan]] = Object.entries(opened.settings.connections), { shaping } = wan, at = `connections.${name}`;
-  const shown = shaping.enabled ? [...GRAPHS, ...SHAPING] : GRAPHS, limits = shaping.enabled ? { down: shaping.download_kbit, up: shaping.upload_kbit } : {};
+  const shown = shaping.enabled ? [...GRAPHS, ...SHAPING, ...BY_TIN.flat()] : GRAPHS, limits = shaping.enabled ? { down: shaping.download_kbit, up: shaping.upload_kbit } : {};
   const graphs = shown.map((g) => graph(g, limits[g[3]])), numbers = h("div", {}), admin = state.account.role === "admin";
   const span = select(Object.entries(SPANS).map(([k, [label]]) => [k, label]), "fine");
   let data = { fine: [], coarse: [] }, timer = 0, gone = false;
   const draw = () => {
     const points = data[span.value];
-    graphs.forEach((g, i) => g.set(points.map((p) => [p[0], valueOf(p, shown[i])]), span.value));
+    const highest = (group) => Math.max(0, ...points.flatMap((p) => group.map((g) => valueOf(p, g) ?? 0)));
+    graphs.forEach((g, i) => g.set(points.map((p) => [p[0], valueOf(p, shown[i])]), span.value, highest(BY_TIN.find((group) => group.includes(shown[i])) ?? [])));
     if (all.open) numbers.replaceChildren(table("Measurements", ["Time", ...shown.map((g) => g[1])], [...points].reverse().map((p) => [atSecond(p[0] * 1000), ...shown.map((g) => show(g[2], valueOf(p, g)))]), "No data yet."));
   };
   const all = h("details", { class: "more", ontoggle: draw }, h("summary", {}, "Show as a table"), numbers);
@@ -54,7 +59,9 @@ export async function internet(place, state) {
   place.replaceChildren(...[h("div", { class: "head" }, h("h2", {}, "Traffic and quality"), h("label", {}, h("span", { class: "unseen" }, "Time shown"), span)),
     h("div", { class: "side pairs" }, graphs.slice(0, GRAPHS.length).map((g) => g.root)),
     shaping.enabled && [h("h2", {}, "CAKE queues"), h("p", { class: "quiet" }, "Queue delay is how long packets wait in CAKE on this router. During large transfers without CAKE, they would wait longer: uploads in the modem, downloads at your provider. A dropped packet tells its sender to slow down, which is normal during large transfers."),
-      h("div", { class: "side pairs", "data-shaping": true }, graphs.slice(GRAPHS.length).map((g) => g.root))], all,
+      h("div", { class: "side pairs", "data-shaping": true }, graphs.slice(GRAPHS.length, GRAPHS.length + SHAPING.length).map((g) => g.root)),
+      h("h2", {}, "CAKE tins of uploads"), h("p", { class: "quiet" }, "CAKE sorts uploads into four queues, called tins, by the DSCP mark of each packet (diffserv4). Voice: EF, VA and CS4 to CS7. Video: AF2x to AF4x, CS2, CS3 and DSCP 4. Bulk: CS1 and LE. Best Effort: everything else, also what has no mark. Each tin has priority up to its share of the upload speed: 25, 50, 6.25 and 100 percent. Downloads have only one tin. The four graphs of one kind have the same scale."),
+      h("div", { class: "side pairs small", "data-tins": true }, graphs.slice(GRAPHS.length + SHAPING.length).map((g) => g.root))], all,
     card(opened, admin, "Traffic shaping (SQM)", "Traffic shaping", [
       field("Shape the WAN with CAKE", on, { where: `${at}.shaping.enabled`, help: "CAKE is a Linux queue discipline for smart queue management (SQM). It limits both directions to the speeds below, slightly less than the line can do. So packets wait in the router, and not in the modem or at your provider (bufferbloat). It divides the bandwidth fairly between devices. Uploads also get four priorities by DSCP (diffserv4)." }),
       field("Download, Mbit/s", down, { where: `${at}.shaping.download_kbit`, help: "About 90 to 95 percent of what a speed test shows when nothing else is running." }),

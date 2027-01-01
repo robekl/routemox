@@ -15,9 +15,13 @@ COARSE, COARSE_POINTS = 60, 120
 LATE = 3  # an answer may take 2 seconds before it counts as lost
 COUNTERS = Path("/sys/class/net/wan/statistics")
 # What a point holds after its time, in this order. The web page gets the names from here. Rates are in kbit/s, delays
-# and waits in milliseconds, loss and drops in percent. Waits and drops are those of CAKE's queues.
+# and waits in milliseconds, loss and drops in percent. Waits and drops are those of CAKE's queues. A later version may
+# only add names at the end: an older one on the other router leaves out what it does not know.
+TINS = ("bulk", "best", "video", "voice")  # of uploads (diffserv4), as `tc` orders them (measured: their shares)
+TIN_RATES = tuple(f"up-{t}" for t in TINS)
 VALUES = ("down", "up", "delay", "loss", "down-wait", "up-wait", "down-drops", "up-drops")
-RATES = ("down", "up")  # both routers' traffic adds up, everything else is a mean
+VALUES += (*TIN_RATES, *(f"{r}-wait" for r in TIN_RATES), *(f"{r}-drops" for r in TIN_RATES))
+RATES = ("down", "up", *TIN_RATES)  # both routers' traffic adds up, everything else is a mean
 QUEUES = {WAN_IFB: "down", WAN: "up"}
 QUEUE_SECONDS = 0.5  # the report to the other router waits meanwhile, and must not be late
 KEPT = 255 / 256  # how much of CAKE's average stays with each packet that leaves (Linux 7.0, sch_cake.c, avge_delay)
@@ -32,9 +36,9 @@ def counters(folder=COUNTERS):
 
 def queues():
     """What CAKE counted since it was set up: {"down" or "up": [(packets that left, dropped, average wait in
-    microseconds, packets that came)]}, one for each of its priority classes (tins). tc-cake(8) does not explain the
-    numbers of `tc`. In Linux 7.0 (sch_cake.c), `sent_packets` are all that came, also those that were dropped or still
-    wait."""
+    microseconds, packets that came, bytes that came)]}, one for each of its priority classes (tins). tc-cake(8) does
+    not explain the numbers of `tc`. In Linux 7.0 (sch_cake.c), `sent_packets` and `sent_bytes` are all that came, also
+    those that were dropped or still wait."""
     found = {}
     try:
         for q in json.loads(run("tc", "-json", "-statistics", "qdisc", "show", seconds=QUEUE_SECONDS).stdout or "[]"):
@@ -51,8 +55,23 @@ def tins(classes, waiting):
     for t in classes:
         came, dropped, acks, wait = (int(t[k]) for k in ("sent_packets", "drops", "ack_drops", "avg_delay_us"))
         here = round(waiting * t["backlog_bytes"] / every) if every else 0
-        found.append((came - dropped - acks - here, dropped, wait, came))
+        found.append((came - dropped - acks - here, dropped, wait, came, int(t["sent_bytes"])))
     return found
+
+
+def by_tin(before, after, took):
+    """The values of each of the TINS between two looks at uploads, `took` seconds apart: first all rates, then all
+    waits, then all drops."""
+    if not before or not after or not len(before) == len(after) == len(TINS) or anew(before, after):
+        return [None] * 3 * len(TINS)
+    rates = [round((b[4] - a[4]) * 8 / took / 1000, 1) for a, b in zip(before, after, strict=True)]
+    waits, drops = zip(*(shaped([a], [b]) for a, b in zip(before, after, strict=True)), strict=True)
+    return [*rates, *waits, *drops]
+
+
+def anew(before, after):
+    """Was CAKE set up again in between? Then its counters began at zero."""
+    return any(b[i] < a[i] for a, b in zip(before, after, strict=True) for i in (1, *range(3, len(a))))
 
 
 def shaped(before, after):
@@ -64,7 +83,7 @@ def shaped(before, after):
     if not before or not after or len(before) != len(after):
         return None, None
     new = [(b[0] - a[0], b[1] - a[1], a[2], b[2]) for a, b in zip(before, after, strict=True)]
-    if any(b[i] < a[i] for a, b in zip(before, after, strict=True) for i in (1, 3)):  # CAKE was set up anew
+    if anew(before, after):
         return None, None
     waits = []
     for left, _, old, now in new:
@@ -108,7 +127,7 @@ def minute(points):
     empty queue is a large share of very little."""
     values = []
     for i, name in enumerate(VALUES, 1):
-        way = name.split("-")[0] if "-" in name else None
+        way = name.rsplit("-", 1)[0] if name.endswith(("-wait", "-drops")) else None
         weights = [p[1 + VALUES.index(way)] for p in points] if way else None
         values.append(mean((p[i] for p in points), weights))
     return values
@@ -136,7 +155,13 @@ class Meter:
                 rates = [round((b - a) * 8 / took / 1000, 1) for a, b in zip(self.mark[2], count, strict=True)]
                 # a counter that went back belongs to a card that was made anew
                 waits, drops = zip(*(shaped(self.mark[3].get(w), queue.get(w)) for w in ("down", "up")), strict=True)
-                self.rates[self.mark[0]] = (rates if min(rates) >= 0 else [None, None]), [*waits, *drops]
+                self.rates[self.mark[0]] = (
+                    (rates if min(rates) >= 0 else [None, None]),
+                    [
+                        *(*waits, *drops),
+                        *by_tin(self.mark[3].get("up"), queue.get("up"), took),
+                    ],
+                )
             self.mark = (start, now, count, queue)
         ready = [t for t in self.rates if now >= t + FINE + LATE]
         for t in ready:

@@ -19,14 +19,14 @@ export function graph([key, name, kind], limit = 0) {
   const now = h("span", { class: "now" }), picture = svg("svg", { role: "img", tabindex: "0" }), tip = h("div", { class: "tip", hidden: true });
   const plot = h("div", { class: "plot" }, picture, tip);
   const root = h("section", { class: `card graph ${key}` }, h("div", { class: "head" }, h("h3", {}, name), now), limit > 0 && h("p", { class: "quiet key" }, svg("svg", { class: "dash", "aria-hidden": "true" }, null, svg("line", { class: "limit", x1: 0, x2: 22, y1: 5, y2: 5 })), `Limit ${held}`), plot);
-  let points = [], span = "fine", scale = null, chosen = null, cursor = null;
+  let points = [], least = 0, span = "fine", scale = null, chosen = null, cursor = null;
   const label = (t) => (span === "fine" ? atSecond : atMinute)(t * 1000);
 
   function draw() {
     const width = plot.clientWidth, height = plot.clientHeight;
     if (!width) return;
     const [, step, seconds] = SPANS[span], end = points.length ? points.at(-1)[0] : Math.floor(Date.now() / 1000), begin = end - seconds;
-    const known = summary(points), top = scaleTop(kind, known?.top, limit), unit = UNITS[kind](top), base = height - PAD.bottom;
+    const known = summary(points), top = scaleTop(kind, Math.max(known?.top ?? 0, least), limit), unit = UNITS[kind](top), base = height - PAD.bottom;
     const x = (t) => PAD.left + ((t - begin) / seconds) * (width - PAD.left - PAD.right), y = (v) => base - (v / top) * (base - PAD.top);
     scale = { x, y, begin, seconds, width, base };
     picture.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -69,8 +69,9 @@ export function graph([key, name, kind], limit = 0) {
   });
   const watch = new ResizeObserver(draw);
   watch.observe(plot);
-  return { root, stop: () => watch.disconnect(), set(next, which) {
+  return { root, stop: () => watch.disconnect(), set(next, which, scaled = 0) { // scaled: the highest value of all graphs that have the same scale as this one
     points = next;
+    least = scaled;
     span = which;
     const known = summary(points);
     now.textContent = show(kind, known?.now);

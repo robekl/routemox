@@ -530,6 +530,16 @@ test("the limit is drawn where the scale reaches it", () => {
   }
 });
 
+test("graphs can share the scale of the highest one", () => {
+  const top = (scaled) => {
+    const { root, set } = graph(["delay", "Voice", "delay"]), plot = root.querySelector(".plot");
+    Object.assign(plot, { clientWidth: 400, clientHeight: 160 });
+    set([[0, 1], [6, 1]], "fine", scaled);
+    return plot.querySelectorAll("text").map((n) => Number(n.textContent))[2];
+  };
+  assert.deepEqual([top(), top(20)], [1, 20]);
+});
+
 test("the limit is told as it was entered, also to a screen reader", () => {
   const said = (limit) => {
     const { root, set } = graph(["down", "Download", "rate"], limit);

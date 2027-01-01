@@ -142,6 +142,28 @@ def held_socket(title, path, *more):
     )
 
 
+# For the programs that read what others send: a user that exists only while it runs, and nothing it may do beyond its
+# own work (systemd.exec(5)). DynamicUser= also brings NoNewPrivileges=, PrivateTmp= and a read-only system.
+NO_RIGHTS = (
+    "DynamicUser=yes",
+    "CapabilityBoundingSet=",
+    "ProtectHome=yes",
+    "PrivateDevices=yes",
+    "ProtectClock=yes",
+    "ProtectControlGroups=yes",
+    "ProtectHostname=yes",
+    "ProtectKernelLogs=yes",
+    "ProtectKernelModules=yes",
+    "ProtectKernelTunables=yes",
+    "ProtectProc=invisible",
+    "LockPersonality=yes",
+    "MemoryDenyWriteExecute=yes",
+    "RestrictNamespaces=yes",
+    "RestrictRealtime=yes",
+    "SystemCallArchitectures=native",
+    "SystemCallFilter=@system-service",
+    "SystemCallErrorNumber=EPERM",
+)
 # They end by themselves when nobody uses the page, and start again after a fault. Their units have no limit for starts:
 # it would turn the socket off too.
 ON_DEMAND = (FIND, "Restart=on-failure", "RestartSec=2")
@@ -170,14 +192,10 @@ WEB_UNIT = HEADER + lines(
     "[Service]",
     "ExecStart=/usr/bin/python3 -m routemox.web",
     *ON_DEMAND,
-    "DynamicUser=yes",
+    *NO_RIGHTS,
     "SupplementaryGroups=www-data",
-    "CapabilityBoundingSet=",
     "RestrictAddressFamilies=AF_UNIX",
     "PrivateNetwork=yes",
-    "ProtectHome=yes",
-    "ProtectKernelTunables=yes",
-    "ProtectControlGroups=yes",
 )
 # As little as the one for the web page. Its only own folder is for the last use of each key. With DynamicUser=, systemd
 # keeps that below /var/lib/private and makes a link to it (systemd.exec(5), StateDirectory=).
@@ -191,14 +209,10 @@ MONITOR_UNIT = HEADER + lines(
     "[Service]",
     "ExecStart=/usr/bin/python3 -m routemox.monitor",
     *ON_DEMAND,
-    "DynamicUser=yes",
+    *NO_RIGHTS,
     f"StateDirectory={MONITOR_STATE.rpartition('/')[2]}",
-    "CapabilityBoundingSet=",
     "RestrictAddressFamilies=AF_UNIX",
     "PrivateNetwork=yes",
-    "ProtectHome=yes",
-    "ProtectKernelTunables=yes",
-    "ProtectControlGroups=yes",
 )
 # What nginx passes on (ngx_http_scgi_module), and nothing else of the request. A key cannot be guessed, so the limit is
 # only for the work. Without the log, a monitoring system would fill it.
@@ -450,12 +464,8 @@ MDNS_UNIT = HEADER + lines(
     "[Service]",
     "ExecStart=/usr/bin/python3 -m routemox.mdns",
     *PYTHON,
-    "DynamicUser=yes",
-    "CapabilityBoundingSet=",
+    *NO_RIGHTS,
     "RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK",
-    "ProtectHome=yes",
-    "ProtectKernelTunables=yes",
-    "ProtectControlGroups=yes",
     "",
     "[Install]",
     "WantedBy=multi-user.target",
@@ -493,15 +503,11 @@ LOGS_UNIT = HEADER + lines(
     "[Service]",
     "ExecStart=/usr/bin/python3 -m routemox.logs",
     *PYTHON,
-    "DynamicUser=yes",
+    *NO_RIGHTS,
     "SupplementaryGroups=systemd-journal",
     f"StateDirectory={logs.UNIT}",
     f"RuntimeDirectory={logs.UNIT}",
-    "CapabilityBoundingSet=",
     "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-    "ProtectHome=yes",
-    "ProtectKernelTunables=yes",
-    "ProtectControlGroups=yes",
     "",
     "[Install]",
     "WantedBy=multi-user.target",

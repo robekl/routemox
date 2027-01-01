@@ -628,6 +628,15 @@ def test_a_replaced_block_is_withdrawn_at_once(site):
     assert announced(services.radvd(site, (old, new)))["gw20v6"]["router"] == 0
 
 
+def test_programs_that_read_what_others_send_have_no_rights(files):
+    for name in ("web", "monitor", "mdns", "logs"):
+        service = Unit(files[f"/etc/systemd/system/routemox-{name}.service"])["Service"]
+        assert {"DynamicUser=yes", "CapabilityBoundingSet=", "SystemCallFilter=@system-service"} <= {
+            f"{key}={value}" for key, values in service.items() for value in values
+        }, name
+        assert all(len(values) == 1 for key, values in service.items() if key != "Environment"), name
+
+
 def test_announcements_let_phones_sleep_and_are_still_heard_in_time(site):
     """RFC 7772, section 4: about 7 an hour. Some get lost in Wi-Fi, so several must fit into the router's lifetime."""
     text = services.radvd(site, (services.Announced("home", ipaddress.ip_network("2001:db8:1::/64")),))

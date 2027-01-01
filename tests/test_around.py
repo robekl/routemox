@@ -420,8 +420,8 @@ def test_a_host_with_one_network_port_works_in_every_setup():
 
 def test_of_several_addresses_the_one_that_no_router_needs_is_suggested():
     """An access point with an address of its own, and one that it shares with others."""
-    ask = network(a192_168_1_3=PRINTER, a192_168_1_242=PRINTER)
+    ask = network(a192_168_1_3=PRINTER, a192_168_1_60=PRINTER)
     lines = around.listing(WAY_OUT, (), ask, lambda _: "")
     devices, wrong = around.read("\n".join(lines))
-    assert [(d.mac, d.address) for d in devices] == [(PRINTER, "192.168.1.242")] and wrong == []
-    assert any(line.startswith("#") and "192.168.1.3" in line and "192.168.1.242" in line for line in lines)
+    assert [(d.mac, d.address) for d in devices] == [(PRINTER, "192.168.1.60")] and wrong == []
+    assert any(line.startswith("#") and "192.168.1.3" in line and "192.168.1.60" in line for line in lines)

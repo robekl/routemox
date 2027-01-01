@@ -27,7 +27,7 @@ about it, every time and not from memory. Only correcting a word needs no new re
 - **Mozilla's [MDN Web Docs](https://developer.mozilla.org):** the right HTML element, its accessibility, and which
   browsers support it.
 - **Write down what was followed,** in [`page-guidelines.md`](page-guidelines.md), with the name of the page, and the month and
-  year in which it was read. If the two disagree, or something else fits better here, write down what was chosen and why.
+  year in which it was read. If the two disagree, or something else fits better here, write down what Routemox does and why.
 
 ### Texts are easy to understand
 
@@ -39,6 +39,7 @@ This applies to every text: the web page, the install script, messages, document
 - **A label names the technology, and its help says what runs.** A switch that turns on CAKE is called "Shape the WAN with CAKE", not "Keep
   the connection responsive under load". A label that only promises an effect hides what the router does, and nobody can look it up. The help
   text names the program, the protocol or the list (CAKE, Postfix, NAT-PMP, OISD small), then what it does and when to change it.
+- **Say how it is and why, not how it came about.** Leave out who approved, decided or tried something, and what it was before.
 - **The name is Routemox**, with one capital, as Proxmox writes its own. Folders, commands and services: `routemox`.
 - **Say exactly what is meant,** so that nobody has to look back or guess. A number has its unit ("less than 10 seconds", not "less than 10"). A table row, a list item and
   a section can be understood without the one before. Name the thing again instead of writing "the same", "as above" or "here
@@ -81,7 +82,7 @@ failure. For every step that changes or adds something, think through what a sec
 Read a program's own documentation before relying on what it does, and write down which version said so. What it does not say
 is measured, and written down as measured.
 
-**Give the month and the year when something was measured, read, tried or decided,** such as "December 2026", without the day,
+**Give the month and the year when something was measured or read,** such as "December 2026", without the day,
 which says nothing more to a reader. This goes for documents and for comments in the code.
 
 ### Say what is planned

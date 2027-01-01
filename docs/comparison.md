@@ -68,8 +68,8 @@ offered · **No:** the documentation says so · **Planned:** will be supported i
 - OPNsense 26.7: docs.opnsense.org (hacarp, radvd, backups, snapshots, unbound, kea, dnsmasq, two_factor) and its plugins repository.
 - pfSense CE 2.9.2 and Plus 26.07.2: docs.netgate.com (recipes/high-availability, highavailability, backup, services, usermanager, packages/acme, recipes/freeradius-otp).
   Version 26.10, announced but not released, is to merge the two and would change some of the "Part" entries.
-- VyOS rolling: the vyos-documentation and vyos-1x repositories. A few pages were compared with version 1.5.
-- OpenWrt 25.12: its packages and LuCI repositories. The wiki refuses automated reading, so it was not used.
+- VyOS rolling: the vyos-documentation and vyos-1x repositories, and a few pages of version 1.5.
+- OpenWrt 25.12: its packages and LuCI repositories, without the wiki, which refuses automated reading.
 - UniFi Network 11, UniFi OS 6 (help.ui.com) and Firewalla app 1.70 (help.firewalla.com): only extracts found by search,
   because both sites refuse automated reading. These two columns are the least certain.
 - MikroTik RouterOS 7: manual.mikrotik.com.

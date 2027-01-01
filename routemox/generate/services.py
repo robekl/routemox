@@ -332,7 +332,8 @@ VALID_SECONDS, PREFERRED_SECONDS = 5400, 2700
 # Each of these messages wakes every phone in the network. At about 7 an hour, they take 2 percent of what a phone needs
 # while it sleeps (RFC 7772, section 4). Devices that ask get an answer at once, and so does everyone after a change.
 ANNOUNCE_SECONDS = 450, 600
-# How long the end of a block is announced: at least as long as devices may keep it. Up to 13.1, that was a day
+# How long the end of a block is announced: at least as long as devices may keep it. 13.1 gives a block for a
+# day, and a device may have one from it
 OLD_BLOCK_SECONDS = 86400
 MOST_OLD_BLOCKS = 8  # of one network: a provider may give another block at every connection
 

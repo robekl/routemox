@@ -370,7 +370,7 @@ def test_the_settings_file_comes_last(router, raw):
 def test_going_back_does_every_other_step_when_a_program_refuses_its_file(
     router, raw, monkeypatch, refuses, left_alone
 ):
-    """It still runs with the old settings. Loading a file it refuses would stop it (happened in the lab)."""
+    """It still runs with the old settings. Loading a file it refuses would stop it (measured)."""
     root, ran, _ = router
     (root / "etc/routemox").mkdir(exist_ok=True)
     after = copy.deepcopy(raw)

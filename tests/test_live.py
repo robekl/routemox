@@ -108,7 +108,7 @@ def test_a_replaced_block_is_announced_as_old_for_as_long_as_devices_may_keep_it
     after = live.merge({"home": {A: None}}, {"home": B}, 1000)
     assert after == {"home": {A: 1000, B: None}}
     assert live.merge(after, {"home": B}, 1000 + HOUR) == after
-    assert live.merge(after, {"home": B}, 1000 + 23 * HOUR) == after  # the lifetime that 13.1 gave was a day
+    assert live.merge(after, {"home": B}, 1000 + 23 * HOUR) == after  # the lifetime from a router with 13.1
     assert live.merge(after, {"home": B}, 1000 + 24 * HOUR) == {"home": {B: None}}
     assert live.services.VALID_SECONDS <= live.services.OLD_BLOCK_SECONDS
 

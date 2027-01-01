@@ -51,7 +51,7 @@ container was killed at once, "gives up in order" that keepalived on the router 
 | Active router stopped dead | Static | 2.8 to 3.1 s | 4.5 to 5.2 s |
 | Active router gives up in order | Static | 0.6 to 0.65 s | 2.1 to 2.4 s |
 
-- The lower IPv6 numbers with DHCP are those of today's Routemox, which turns off duplicate address detection on the WAN. The rest of the
+- Routemox turns off duplicate address detection on the WAN, which shortens the IPv6 silence. The rest of the
   IPv6 silence is router discovery and DHCPv6 on the WAN.
 - With DHCP, the new active router got the same public IPv4 address and the same delegated IPv6 prefix.
 - **A single router** restarts in about <!-- restart -->10 seconds. Most of that is Proxmox restarting the container.

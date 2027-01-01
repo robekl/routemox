@@ -457,7 +457,7 @@ def test_a_crash_while_applying_goes_back(pair, raw):
 
 @pytest.mark.parametrize("name", ["a", "b"])
 def test_a_change_that_makes_a_router_give_up_its_role_goes_back(pair, raw, name):
-    """As happened in the lab: a new network put keepalived in its fault state on both routers."""
+    """For example, a new network can put keepalived in its fault state on both routers (measured)."""
     router = getattr(pair, name)
     file = router.root / "run/routemox/role"
     before, used = file.read_text(), router.applier.apply

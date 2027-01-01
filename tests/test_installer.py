@@ -1500,3 +1500,115 @@ def test_an_address_that_only_a_later_router_needs_is_pointed_out():
     questions = Questions(hosts, read=lambda _: next(replies, ""), say=said.append, who_has=has)
     assert questions.new().setup == 1  # it goes on
     assert any("192.168.1.3" in text and "00:00:5e:00:53:03" in text for text in said)
+
+
+SPARE = {"vlan_aware": False, "ports": {}, "addresses": []}
+
+
+def with_spare(**changes):
+    hosts = FakeHosts()
+    bridges = {**hosts.facts["one"]["bridges"], "vmbr2": {**SPARE, **changes}}
+    return FakeHosts(one=host("one", bridges=bridges), two=host("two", bridges=bridges))
+
+
+def test_a_bridge_that_leads_nowhere_is_suggested_for_the_sync_link_on_one_host():
+    answers, facts = answered("2", hosts=with_spare())
+    assert [p.sync for p in answers.places] == [Plug("vmbr2")] * 2
+    assert found(answers, facts) == set()
+
+
+@pytest.mark.parametrize("setup", [("3", "two"), ("4", "two")])
+def test_it_is_not_suggested_between_two_hosts(setup):
+    answers, _ = answered(*setup, hosts=with_spare())
+    assert all(p.sync.bridge == "vmbr0" for p in answers.places)
+
+
+@pytest.mark.parametrize("changes", [{"ports": {"nic2": True}}, {"addresses": ["192.0.2.99"]}])
+def test_a_bridge_that_is_used_is_not_suggested_for_the_sync_link(changes):
+    answers, _ = answered("2", hosts=with_spare(**changes))
+    assert all(p.sync.bridge == "vmbr0" for p in answers.places)
+
+
+def test_a_wan_bridge_without_a_port_is_not_suggested_for_the_sync_link():
+    """It can be for a network card that only the router sees (passthrough)."""
+    bridges = {"vmbr0": FakeHosts().facts["one"]["bridges"]["vmbr0"], "vmbr1": SPARE, "vmbr2": SPARE}
+    asked = []
+
+    def reply(question):
+        asked.append(question)
+        return "vmbr1" if question.startswith("WAN") else "2" if len(asked) == 1 else ""
+
+    answers = Questions(FakeHosts(one=host("one", bridges=bridges)), read=reply, say=lambda _: None).new()
+    assert {(p.wan.bridge, p.sync.bridge) for p in answers.places} == {("vmbr1", "vmbr2")}
+
+
+def test_a_sync_link_on_the_lan_is_asked_again_at_once():
+    asked = []
+    hosts = with_spare()
+    hosts.facts["one"]["bridges"]["vmbr0"]["vlan_aware"] = False
+
+    def reply(question):
+        asked.append(question)
+        link = [q for q in asked if q.startswith("Sync link")]
+        return (
+            "2"
+            if len(asked) == 1
+            else ["vmbr0", "vmbr1"][len(link) - 1]
+            if link and len(link) < 3 and question == link[-1]
+            else ""
+        )
+
+    answers = Questions(hosts, read=reply, say=lambda _: None).new()
+    assert len([q for q in asked if q.startswith("Sync link")]) == 4  # twice in vain, then once for each router
+    assert answers.places[0].sync == Plug("vmbr2")
+
+
+def test_bridges_and_cards_of_guests_are_not_taken_for_the_host_s(tmp_path, monkeypatch):
+    """Proxmox makes one for each card of a guest that its firewall filters. It leads to the LAN through cards of the
+    guest, and looks as if it led nowhere."""
+    for bridge, ports in {
+        "fwbr100i0": ("fwln100i0", "tap100i0"),
+        "vmbr0": ("nic0", "fwpr100p0", "veth101i0", "tap102i1"),
+        "vmbr2": (),
+        "vmbr3": ("tap0",),  # a VPN
+    }.items():
+        (tmp_path / bridge / "bridge").mkdir(parents=True)
+        (tmp_path / bridge / "brif").mkdir()
+        for port in ports:
+            (tmp_path / bridge / "brif" / port).mkdir()
+    monkeypatch.setattr(host_facts, "NET", tmp_path)
+    assert {name: list(b["ports"]) for name, b in host_facts.bridges({}).items()} == {
+        "vmbr0": ["nic0"],
+        "vmbr2": [],
+        "vmbr3": ["tap0"],
+    }
+
+
+def test_a_bridge_that_a_guest_uses_is_not_suggested_for_the_sync_link():
+    hosts = with_spare()
+    hosts.facts["one"]["guests"] = [
+        {
+            "id": 200,
+            "kind": "vm",
+            "node": "one",
+            "name": "x",
+            "tags": [],
+            "cards": {"net0": "virtio=02:00:00:00:00:09,bridge=vmbr2"},
+        }
+    ]
+    answers, _ = answered("2", hosts=hosts)
+    assert all(p.sync.bridge == "vmbr0" for p in answers.places)
+
+
+def test_a_second_router_on_the_same_host_is_suggested_the_bridge_that_leads_nowhere():
+    site = answered("1")[0].site
+    hosts = with_spare()
+    guest = {
+        "id": 100,
+        "node": "one",
+        "name": "routemox-a",
+        "tags": ["routemox"],
+        "cards": {"net0": "name=wan,bridge=vmbr1", "net1": "name=inside,bridge=vmbr0"},
+    }
+    answers = Questions(hosts, read=lambda _: "", say=lambda _: None).second("one", guest, site)
+    assert [p.sync for p in answers.places] == [Plug("vmbr2")] * 2

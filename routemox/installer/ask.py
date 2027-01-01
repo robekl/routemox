@@ -68,7 +68,7 @@ class Questions:
         network, vlan, pool, addresses = self.first_network(settings.ROUTERS[:routers])
         places = []
         for router, host in zip(settings.ROUTERS, hosts, strict=False):
-            places.append(self.place(router, host, modem_vlan, routers == 2, places))
+            places.append(self.place(router, host, modem_vlan, routers == 2, places, count == 1))
         mac = self.ask("\nWAN MAC address (your old router's, or this new one)", new_mac(), mac_address)
         address = self.fixed_address(network)
         site = first_settings(routers, {"mac": mac, **address}, network, vlan, pool, reserved(places), addresses)
@@ -151,7 +151,7 @@ class Questions:
         question = "Addresses of router a and router b"
         return network, vlan, pool, self.ask(question, usual, lambda text: self.free(text, network, pool, letters))
 
-    def place(self, router, host, modem_vlan, pair, earlier):
+    def place(self, router, host, modem_vlan, pair, earlier, one_host=False):
         f = self.hosts.facts[host]
         self.say(f"\nRouter {router}, on {host}")
         used = {g["id"] for x in self.hosts.facts.values() for g in x["guests"]} | {p.container for p in earlier}
@@ -177,12 +177,37 @@ class Questions:
         )
         usual = next((p.sync for p in earlier if p.sync), None)  # both ends of the link should be alike
         if not usual or usual.bridge not in f["bridges"]:
-            usual = Plug(inside.bridge, usual.vlan if usual and usual.vlan else LINK_VLAN)
-        sync = self.sync(host, usual) if pair else None
+            spare = self.spare(host, wan.bridge, inside.bridge) if one_host else None
+            usual = Plug(spare) if spare else Plug(inside.bridge, usual.vlan if usual and usual.vlan else LINK_VLAN)
+        sync = self.sync(host, usual, wan, inside) if pair else None
         return Place(router, host, container, storage, wan, inside, downloads, sync)
 
-    def sync(self, host, usual):
-        return self.plug("Sync link between the routers", host, usual.bridge, usual.vlan)
+    def spare(self, host, *taken):
+        """A bridge that leads nowhere: the best sync link between two routers on one host. taken: bridges"""
+        f = self.hosts.facts[host]
+        used = {plug(card).bridge for g in f["guests"] if g["node"] == f["node"] for card in g["cards"].values()}
+        nowhere = (b for b, x in f["bridges"].items() if not x["ports"] and not x["addresses"])
+        return next((b for b in nowhere if b not in used and b not in taken), None)
+
+    def sync(self, host, usual, wan, inside):
+        """Asked again at once if it is not apart from the other two, and not only after all the other questions.
+        Who gives the same answer again may have no other one yet; the last check then says what to do."""
+        before = None
+        while True:
+            link = self.plug("Sync link between the routers", host, usual.bridge, usual.vlan)
+            apart = (
+                link != wan and (link.bridge != inside.bridge or link.vlan) and (link.bridge != wan.bridge or wan.vlan)
+            )
+            if apart or link == before:
+                return link
+            before = link
+            self.say(
+                "  The sync link must be apart from the WAN and the LAN: on another bridge, or with a VLAN ID of its"
+            )
+            self.say(
+                "  own on a VLAN-aware one. For two routers on one host, best is a bridge without a port: make it in"
+            )
+            self.say("  Proxmox under Network, and start ./install again.")
 
     # ---- adding the second router, or making one of the two again
 
@@ -194,9 +219,11 @@ class Questions:
         _, count, modem_vlan = SETUPS[setup]
         wan, inside = (plug(guest["cards"][CARDS[name]]) for name in ("wan", "inside"))
         before = guest["cards"].get(CARDS["sync"])  # it was one of a pair already
-        link = self.sync(host, plug(before) if before else Plug(inside.bridge, LINK_VLAN))
+        spare = self.spare(host, wan.bridge, inside.bridge) if count == 1 else None
+        usual = plug(before) if before else Plug(spare) if spare else Plug(inside.bridge, LINK_VLAN)
+        link = self.sync(host, usual, wan, inside)
         first = Place(there, host, guest["id"], "", wan, inside, downloads=inside, sync=link)
-        second = self.place(new, self.second_host(host) if count == 2 else host, modem_vlan, True, [first])
+        second = self.place(new, self.second_host(host) if count == 2 else host, modem_vlan, True, [first], count == 1)
         places = tuple(sorted((first, second), key=lambda p: p.router))
         kept = sorted({*site.get("reserved_vlans", []), *reserved(places)})
         return Answers(setup, places, {**site, "routers": 2, "reserved_vlans": kept}, (there,))

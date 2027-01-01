@@ -16,7 +16,10 @@ MODULES = ("macvlan", "sch_cake", "ifb", "act_mirred")
 OPTIONAL_MODULES = ("wireguard",)  # a router works without them, but not that function
 NET = Path("/sys/class/net")
 PVE = Path("/etc/pve")
-GUEST_CARD = re.compile(r"(veth|tap|fwpr|fwln)\d+")  # Proxmox's names for the host's end of a guest's card
+GUEST_CARD = re.compile(
+    r"(veth|tap|fwln)\d+[io]\d+|fwpr\d+p\d+"
+)  # Proxmox's names for the host's end of a guest's card
+GUEST_BRIDGE = re.compile(r"fwbr\d+i\d+")  # one for each card of a guest that the Proxmox firewall filters
 TEMPLATE = re.compile(r"\bdebian-13-standard_\S+_amd64\.tar\.\w+")
 
 
@@ -93,8 +96,8 @@ def vlan_cards(text):
 def bridges(own):
     result = {}
     for folder in sorted(NET.iterdir()):
-        if (folder / "bridge").is_dir():
-            ports = [p.name for p in (folder / "brif").iterdir() if not GUEST_CARD.match(p.name)]
+        if (folder / "bridge").is_dir() and not GUEST_BRIDGE.fullmatch(folder.name):
+            ports = [p.name for p in (folder / "brif").iterdir() if not GUEST_CARD.fullmatch(p.name)]
             result[folder.name] = {
                 "vlan_aware": first_line(folder / "bridge" / "vlan_filtering") == "1",
                 "ports": {p: first_line(NET / p / "carrier") == "1" for p in sorted(ports)},

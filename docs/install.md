@@ -105,7 +105,7 @@ host's key.
    | The addresses of router A and router B | `.2` and `.3`, or two others that no device has. You can change them later |
    | For each router: container number, storage, bridges | Suggested from what the host has. If the WAN bridge is VLAN-aware, the script also asks for the VLAN ID of the WAN: the modem's VLAN, or `-` if the bridge is only for the modem |
    | A temporary connection for downloads | Where the new router gets its packages from: the bridge your old router is on. It is removed afterward |
-   | The sync link between the routers | A bridge and an unused VLAN ID. The suggestion is right if your switch keeps that VLAN away from all other ports; see "What you need" |
+   | The sync link between the routers | For two routers on one host, a bridge without a port, which the script suggests if there is one. Otherwise a bridge and an unused VLAN ID. That suggestion is right if your switch keeps that VLAN away from all other ports; see "What you need" |
    | The WAN MAC address | A new one, or your old router's. Some providers are locked to a known MAC |
    | A static public IP | Only if your provider assigned you one |
 

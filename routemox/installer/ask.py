@@ -20,6 +20,13 @@ How should the routers be set up?
   4  Two hosts, with the modem on its own VLAN of a managed switch. The same cover, with one network port per host.
 """
 
+ASKED = {  # the network cards of a router, as the questions call them
+    "wan": "WAN (modem)",
+    "lan": "Internal networks (LAN)",
+    "downloads": "Temporary connection for downloads, with DHCP",
+    "sync": "Sync link between the routers",
+}
+
 
 class Questions:
     def __init__(self, hosts, read=input, say=print, who_has=None):
@@ -47,12 +54,13 @@ class Questions:
     def yes(self, question):
         return self.read(f"{question} [y/N]: ").strip().lower() in ("y", "yes")
 
-    def plug(self, question, host, default, vlan=None, ask_vlan=True, for_modem=False):
+    def plug(self, card, host, default, vlan=None, ask_vlan=True):
+        question = ASKED[card]
         bridges = self.hosts.facts[host]["bridges"]
         bridge = self.one_of(f"{question}: bridge on {host}", list(bridges), default)
         if not ask_vlan or not bridges[bridge]["vlan_aware"]:
             return Plug(bridge)
-        if for_modem and bridges[bridge]["addresses"]:
+        if card == "wan" and bridges[bridge]["addresses"]:
             self.say("  Your network uses this bridge too, so the modem needs a VLAN of its own, on a managed switch.")
         return Plug(bridge, self.ask(f"{question}: VLAN ID, or - for none", vlan or "-", vlan_number))
 
@@ -170,11 +178,9 @@ class Questions:
         elif modem_vlan:
             likely_internet = likely_inside
         modem = next((p.wan.vlan for p in earlier if p.wan.vlan), None)  # both routers use the same modem
-        wan = self.plug("WAN (modem)", host, likely_internet, modem, for_modem=True)
-        inside = self.plug("Internal networks (LAN)", host, likely_inside, ask_vlan=False)
-        downloads = self.plug(
-            "Temporary connection for downloads, with DHCP", host, inside.bridge, (f["way_out"] or {}).get("vlan")
-        )
+        wan = self.plug("wan", host, likely_internet, modem)
+        inside = self.plug("lan", host, likely_inside, ask_vlan=False)
+        downloads = self.plug("downloads", host, inside.bridge, (f["way_out"] or {}).get("vlan"))
         usual = next((p.sync for p in earlier if p.sync), None)  # both ends of the link should be alike
         if not usual or usual.bridge not in f["bridges"]:
             spare = self.spare(host, wan.bridge, inside.bridge) if one_host else None
@@ -194,7 +200,7 @@ class Questions:
         Who gives the same answer again may have no other one yet; the last check then says what to do."""
         before = None
         while True:
-            link = self.plug("Sync link between the routers", host, usual.bridge, usual.vlan)
+            link = self.plug("sync", host, usual.bridge, usual.vlan)
             apart = (
                 link != wan and (link.bridge != inside.bridge or link.vlan) and (link.bridge != wan.bridge or wan.vlan)
             )

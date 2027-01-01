@@ -82,6 +82,20 @@ def answered(*replies, hosts=None):
     return questions.new(), hosts.facts
 
 
+class Typed(Questions):
+    """Two routers on one host, and these replies to the questions about one network card. Else every suggestion."""
+
+    def __init__(self, hosts, **replies):
+        self.asked, self.card = [], "setup"
+        self.replies = {"setup": iter("2"), **{card: iter(typed) for card, typed in replies.items()}}
+        super().__init__(hosts, read=lambda _: next(self.replies.get(self.card, iter(())), ""), say=lambda _: None)
+
+    def plug(self, card, *more, **options):
+        self.asked.append(card)
+        self.card = card
+        return super().plug(card, *more, **options)
+
+
 def found(answers, facts):
     return {(p.where, p.code) for p in plan.problems(answers, facts) if p.stops}
 
@@ -1049,14 +1063,7 @@ def test_both_routers_get_the_modem_on_the_same_vlan():
     """With `-` as the suggestion for router b, it would have no internet access after a failover."""
     hosts = FakeHosts()
     hosts.facts["one"]["bridges"]["vmbr1"]["vlan_aware"] = True
-    asked = []
-
-    def reply(question):
-        asked.append(question)
-        first = "WAN (modem): VLAN" in question and sum("WAN (modem): VLAN" in q for q in asked) == 1
-        return "2" if len(asked) == 1 else "35" if first else ""
-
-    answers = Questions(hosts, read=reply, say=lambda _: None).new()
+    answers = Typed(hosts, wan=["vmbr1", "35"]).new()
     assert [p.wan for p in answers.places] == [Plug("vmbr1", 35)] * 2
     assert found(answers, hosts.facts) == set()
     other = without(answers, "b", wan=Plug("vmbr1"))
@@ -1532,34 +1539,16 @@ def test_a_bridge_that_is_used_is_not_suggested_for_the_sync_link(changes):
 def test_a_wan_bridge_without_a_port_is_not_suggested_for_the_sync_link():
     """It can be for a network card that only the router sees (passthrough)."""
     bridges = {"vmbr0": FakeHosts().facts["one"]["bridges"]["vmbr0"], "vmbr1": SPARE, "vmbr2": SPARE}
-    asked = []
-
-    def reply(question):
-        asked.append(question)
-        return "vmbr1" if question.startswith("WAN") else "2" if len(asked) == 1 else ""
-
-    answers = Questions(FakeHosts(one=host("one", bridges=bridges)), read=reply, say=lambda _: None).new()
+    answers = Typed(FakeHosts(one=host("one", bridges=bridges)), wan=["vmbr1"]).new()
     assert {(p.wan.bridge, p.sync.bridge) for p in answers.places} == {("vmbr1", "vmbr2")}
 
 
 def test_a_sync_link_on_the_lan_is_asked_again_at_once():
-    asked = []
     hosts = with_spare()
     hosts.facts["one"]["bridges"]["vmbr0"]["vlan_aware"] = False
-
-    def reply(question):
-        asked.append(question)
-        link = [q for q in asked if q.startswith("Sync link")]
-        return (
-            "2"
-            if len(asked) == 1
-            else ["vmbr0", "vmbr1"][len(link) - 1]
-            if link and len(link) < 3 and question == link[-1]
-            else ""
-        )
-
-    answers = Questions(hosts, read=reply, say=lambda _: None).new()
-    assert len([q for q in asked if q.startswith("Sync link")]) == 4  # twice in vain, then once for each router
+    questions = Typed(hosts, sync=["vmbr0", "vmbr1"])
+    answers = questions.new()
+    assert questions.asked.count("sync") == 4  # twice in vain, then once for each router
     assert answers.places[0].sync == Plug("vmbr2")
 
 

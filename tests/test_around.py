@@ -409,8 +409,8 @@ def test_a_host_with_one_network_port_works_in_every_setup():
         questions, left = installer.Questions(hosts, say=lambda _: None), iter((setup, *more))
         questions.read = lambda _, left=left: next(left, "")
         real = questions.plug
-        questions.plug = lambda question, host, default, vlan=None, real=real, **about: (
-            plan.Plug("vmbr0", 900) if about == {"for_modem": True} else real(question, host, default, vlan, **about)
+        questions.plug = lambda card, *more, real=real, **about: (
+            plan.Plug("vmbr0", 900) if card == "wan" else real(card, *more, **about)
         )
         answers = questions.new()
         assert {p.wan for p in answers.places} == {plan.Plug("vmbr0", 900)}

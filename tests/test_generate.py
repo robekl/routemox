@@ -628,6 +628,15 @@ def test_a_replaced_block_is_withdrawn_at_once(site):
     assert announced(services.radvd(site, (old, new)))["gw20v6"]["router"] == 0
 
 
+def test_announcements_let_phones_sleep_and_are_still_heard_in_time(site):
+    """RFC 7772, section 4: about 7 an hour. Some get lost in Wi-Fi, so several must fit into the router's lifetime."""
+    text = services.radvd(site, (services.Announced("home", ipaddress.ip_network("2001:db8:1::/64")),))
+    least, most = (int(re.search(rf"{w}RtrAdvInterval (\d+);", text)[1]) for w in ("Min", "Max"))
+    assert 3600 / ((least + most) / 2) < 8
+    assert 3 <= least <= 0.75 * most  # radvd.conf(5)
+    assert announced(text)["gw0v6"]["router"] >= 4 * most
+
+
 def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
     paths = {"web": ondemand.WEB_SOCKET, "control": ondemand.CONTROL_SOCKET, "monitor": ondemand.MONITOR_SOCKET}
     for name, path in paths.items():

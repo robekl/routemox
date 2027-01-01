@@ -317,6 +317,9 @@ class Announced:
 # so that a device which missed the end of a block does not keep it for long (RFC 9096, section 4). If less is left of
 # the provider's lease, radvd announces that by itself: it reads it from the addresses (2.20, send.c; RFC 9096, 3.3)
 VALID_SECONDS, PREFERRED_SECONDS = 5400, 2700
+# Each of these messages wakes every phone in the network. At about 7 an hour, they take 2 percent of what a phone needs
+# while it sleeps (RFC 7772, section 4). Devices that ask get an answer at once, and so does everyone after a change.
+ANNOUNCE_SECONDS = 450, 600
 # How long the end of a block is announced: at least as long as devices may keep it. Up to 13.1, that was a day
 OLD_BLOCK_SECONDS = 86400
 MOST_OLD_BLOCKS = 8  # of one network: a provider may give another block at every connection
@@ -337,7 +340,8 @@ def radvd(settings, provider=()):
             "  RemoveAdvOnExit off;",
             f"  AdvRASrcAddress {{ {GATEWAY_LINK_LOCAL}; }};",
             f"  AdvDefaultLifetime {lifetime};",
-            "  MaxRtrAdvInterval 200;",
+            f"  MinRtrAdvInterval {ANNOUNCE_SECONDS[0]};",
+            f"  MaxRtrAdvInterval {ANNOUNCE_SECONDS[1]};",
             *_prefix(n.local_ipv6, 86400, 14400),  # this one never changes
         ]
         for a in mine:

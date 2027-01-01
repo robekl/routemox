@@ -399,8 +399,8 @@ def mapping(settings):
         "ipv6_disable=yes",
         "secure_mode=yes",
         "pcp_allow_thirdparty=no",
-        f"min_lifetime={m.lifetime_seconds[0]}",
-        f"max_lifetime={m.lifetime_seconds[1]}",
+        f"min_lifetime={m.seconds[0]}",
+        f"max_lifetime={m.seconds[1]}",
         "system_uptime=yes",
         # miniupnpd goes on with what is in this file. 13.2 and older have another name for theirs, without a limit for
         # NAT-PMP, and those ports close at the update

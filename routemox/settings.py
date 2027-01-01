@@ -326,6 +326,13 @@ class PortMapping:
     ports: tuple
     lifetime_seconds: tuple
 
+    @property
+    def seconds(self):
+        """(shortest, longest), as miniupnpd needs them: it does not start with less than 120, or with both the same
+        (miniupnpd.c, 2.3.9)."""
+        shortest = max(120, self.lifetime_seconds[0])
+        return shortest, max(shortest + 1, self.lifetime_seconds[1])
+
     def allowed(self, networks):
         """The devices that may open a port now. One in a network without internet access may not: it would be reachable
         from the internet, but could not reach it."""

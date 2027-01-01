@@ -244,7 +244,7 @@ def _too_long(settings):
     (RFC 6886, section 3.3). This comes before the rule for known connections, or a second request would get past it."""
     if not settings.port_mapping.enabled:
         return []
-    longest = settings.port_mapping.lifetime_seconds[1]
+    longest = settings.port_mapping.seconds[1]
     return [f"udp dport {PORT_MAPPING_PORT} @th,64,8 0 @th,128,32 > {longest} drop"]
 
 

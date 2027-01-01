@@ -601,6 +601,15 @@ def test_port_mapping_is_the_restricted_form(files):
     assert rules[1][1:] == ["0-65535", "0.0.0.0/0", "0-65535"]
 
 
+@pytest.mark.parametrize("given", [[60, 60], [60, 100], [60, 120], [7200, 7200], [120, 7200], [86400, 86400]])
+def test_miniupnpd_starts_with_every_permitted_time(raw, given):
+    """It wants at least 120 seconds, and a longest time above the shortest."""
+    raw["port_mapping"]["lifetime_seconds"] = given
+    lines = generate.files(load(raw), "a")["/etc/routemox/miniupnpd.conf"].splitlines()
+    shortest, longest = (int(line.split("=")[1]) for line in lines if line.startswith(("min_life", "max_life")))
+    assert 120 <= shortest < longest
+
+
 def announced(text):
     result = {}
     for m in re.finditer(r"^interface (\S+) \{\n(.*?)^\};", text, re.S | re.M):

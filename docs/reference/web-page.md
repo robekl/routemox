@@ -84,7 +84,7 @@ What it does not cover:
 
 A browser that someone left signed in must not be enough to get control for good. So the page asks again before:
 
-- a change of SSH access, Tailscale, WireGuard, or the name on the internet and its DNS provider, also by undoing a change
+- a change of SSH access, Tailscale, WireGuard, or dynamic DNS and its DNS provider, also by undoing a change
 - giving anybody a one-time password, also for a new account
 - setting up two-factor sign-in, making new recovery codes, or turning it off
 

@@ -149,8 +149,8 @@ undo that.
 On the web page:
 
 - **Overview:** both routers should say that every service works. With two routers, try "Hand over" once.
-- **Internet:** to keep calls smooth during large downloads, turn on "Keep the connection responsive under load" and
-  enter about 90 to 95 percent of the speeds you measure.
+- **Internet:** to keep latency low during large transfers, turn on traffic shaping with CAKE (SQM) and enter about 90 to 95 percent of the
+  speeds you measure.
 - **Networks:** add a guest network or a smart-home network. Their buttons suggest a free VLAN ID and range. Set up the
   same VLAN on your switch and access point.
   New networks are isolated until you allow access. For a smart-home network, access from your home network is chosen already.

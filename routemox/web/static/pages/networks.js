@@ -88,10 +88,10 @@ function edit(opened, name, ready = null) {
     field("Name", title, { where: at }),
     field("Tagged (own VLAN ID)", tagged, { help: "Off means untagged (the native VLAN). Only one network can be untagged." }), numberField, preview,
     h("fieldset", {}, h("legend", {}, "Devices here may use"), field("The internet", flags.internet, { where: `${at}.internet` }), field("IPv6", flags.ipv6, { where: `${at}.ipv6_subnet` }),
-      field("This web page", flags.web_page, { where: `${at}.web_page`, help: "Such a network also reaches private addresses behind the WAN, such as the page of your modem. Others do not." }), field("The router for sending email", flags.email, { where: `${at}.email` }), field("The router over SSH", flags.ssh, { where: `${at}.ssh`, help: "Counts only while SSH is on, under Access." })),
+      field("This web page", flags.web_page, { where: `${at}.web_page`, help: "Such a network also reaches private addresses behind the WAN, such as the page of your modem. Others do not." }), field("The SMTP relay", flags.email, { where: `${at}.email` }), field("The router over SSH", flags.ssh, { where: `${at}.ssh`, help: "Counts only while SSH is on, under Access." })),
     !ready && others.length > 0 && group("Devices here may reach every device in", `${at}.can_reach`, reach.map(([o, c]) => field(o, c))),
     trusted.length > 0 && h("fieldset", { "data-from": true }, h("legend", {}, "These may reach every device here"), from.map(([o, c]) => field(o, c))),
-    trusted.length > 0 && h("div", { "data-found": true }, field("Pass mDNS on between those networks and this one", found, { help: "Lets apps there find televisions, speakers and printers here. If device discovery is on already, they join the networks chosen there. mDNS has no authentication: a device here could pretend to be another one. You can change this later under “Device discovery”." })),
+    trusted.length > 0 && h("div", { "data-found": true }, field("Pass mDNS on between those networks and this one", found, { help: "Lets apps there find televisions, speakers and printers here. If device discovery is on already, they join the networks chosen there. mDNS has no authentication: a device here could pretend to be another one. You can change this later under “Device discovery (mDNS)”." })),
     advanced(field("Size", size, { where: `${at}.size` }),
       octetField,
       field("DHCP range", range, { where: `${at}.dhcp_pool`, help: "Devices without a reservation get an address from this range.", after: ownRange }),
@@ -143,7 +143,7 @@ export async function networks(place, state) {
       title: "Exceptions", one: "an exception", kind: "Exception", empty: "No exceptions.", about: "Let one network reach a single device in another, for example guests a printer.",
       heads: ["Name", "From", "To", "Ports"], cells: (e) => [e.name, e.from, e.to, (e.ports ?? ["every port"]).join(", ")], at: "exceptions", get: (s) => s.exceptions, form: exceptionForm,
     }),
-    card(opened, admin, "Device discovery", "Device discovery", [
+    card(opened, admin, "Device discovery (mDNS)", "Device discovery", [
       field("Pass mDNS on between networks", on, { where: "mdns.enabled", help: "Apps find printers, televisions and speakers by mDNS (Bonjour, AirPlay, Google Cast), which stays in one network. With this on, they are found from the other networks chosen here too, as far as “May reach” and the exceptions allow the connection. mDNS has no authentication, so connect only networks whose devices you trust." }),
       group("Networks", "mdns.networks", joined.map(([name, c]) => field(name, c)), { help: "Choose the network with your phones and computers, and the one with the devices to find." }),
     ], (d) => { d.mdns = { enabled: on.checked, networks: joined.filter(([, c]) => c.checked).map(([name]) => name) }; }));

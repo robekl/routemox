@@ -300,8 +300,8 @@ what is under "Advanced options" on the web page. "On" and "Off" stand for one s
 | Let's Encrypt | The third choice of certificate; the name of the page, the terms, and a DNS provider with its token | – |
 | SSH | Off; your public keys, and the networks that may connect | – |
 | WireGuard | Off; what its devices may reach and use, and the devices | UDP port, third octet |
-| Tailscale | Off; a sign-in for each router | Name of the service |
-| Name on the internet | Off; the name, the DNS provider and its token, and the IPv6 address too | – |
+| Tailscale | Off; a sign-in for each router | Name of the Tailscale Service |
+| Dynamic DNS | Off; the name, the DNS provider and its token, and the IPv6 address too | – |
 | Automatic backup | Off; host and user, and the other machine's fingerprint | Port, folder |
 
 Rules for all functions, also for new ones:

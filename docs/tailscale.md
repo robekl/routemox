@@ -37,8 +37,8 @@ want that, replace the rule. Tailscale explains how under
 
 ## Turn it on
 
-1. On the web page of Routemox, open **Access**, turn on **Reach the active router through Tailscale**, save, and confirm the
-   change.
+1. On the web page of Routemox, open **Access**, turn on **Reach the active router through a Tailscale Service**, save, and
+   confirm the change.
 2. Each router now downloads Tailscale's program and shows a link below the switch. Open the link of each router, and sign it
    in to your account. Each router needs this once.
 3. When both routers are ready, the page shows the name, such as `routemox.example.ts.net`.

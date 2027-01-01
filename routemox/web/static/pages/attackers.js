@@ -23,10 +23,10 @@ export function attackers(opened, admin) {
   const a = opened.settings.attackers, { reached } = opened.attackers, where = (key) => ({ where: `attackers.${key}` });
   const spamhaus = check(a.spamhaus), dshield = check(a.dshield), link = input(a.link, { type: "url", placeholder: "https://example.com/list.txt" }), allow = lines(a.allow);
   const form = card(opened, admin, "Known attackers", "Known attackers", [
-    field("Block networks of criminals, in both directions", spamhaus, { ...where("spamhaus"), help: "The list DROP of the Spamhaus Project names networks that belong to criminals. They cannot open connections to your network, and your devices cannot open connections to them." }),
-    field("Block recent attackers", dshield, { ...where("dshield"), help: "DShield, from the SANS Internet Storm Center, names the 20 networks that attacked most in the last three days. They cannot open connections to your network. Your devices can still reach them." }),
+    field("Block Spamhaus DROP, in both directions", spamhaus, { ...where("spamhaus"), help: "DROP (Don’t Route Or Peer) is the Spamhaus Project’s list of networks that belong to criminals. They cannot open connections to your network, and your devices cannot open connections to them." }),
+    field("Block DShield’s top 20, incoming only", dshield, { ...where("dshield"), help: "DShield, from the SANS Internet Storm Center, names the 20 networks that attacked most in the last three days. They cannot open connections to your network. Your devices can still reach them." }),
     listState(a, opened.attackers),
-    advanced(field("Another list", link, { ...where("link"), none: "none", help: "The address of a text file with one IP address or network per line, updated once a day. The networks in it cannot open connections to your network." }),
+    advanced(field("Blocklist of your own (URL), incoming only", link, { ...where("link"), none: "none", help: "The address of a text file with one IP address or network per line, updated once a day. The networks in it cannot open connections to your network." }),
       field("Never block", allow, { ...where("allow"), help: "Addresses or networks, one per line. For these, the lists do not count." })),
   ], (s) => { s.attackers = { spamhaus: spamhaus.checked, dshield: dshield.checked, ...(link.value.trim() && { link: link.value.trim() }), allow: readLines(allow) }; });
   const permit = (to) => {

@@ -12,7 +12,7 @@ const GRAPHS = [["down", "Download", "rate", "down"], ["up", "Upload", "rate", "
 // Only while the router shapes traffic.
 const SHAPING = [["delay", "Queue delay, download", "delay", "down-wait"], ["delay", "Queue delay, upload", "delay", "up-wait"], ["loss", "Dropped packets, download", "drops", "down-drops"], ["loss", "Dropped packets, upload", "drops", "up-drops"]];
 const valueOf = (point, [, , , name]) => point[1 + FACTS.traffic.indexOf(name)];
-const LINES = { conservative: "Not sure", docsis: "Cable modem", ethernet: "Fiber or Ethernet" };
+const LINES = { conservative: "Not sure (conservative)", docsis: "Cable modem (docsis)", ethernet: "Fiber or Ethernet (ethernet)" };
 const [largest, smallest] = FACTS.ipv6_blocks, BLOCKS = Array.from({ length: (smallest - largest) / 4 + 1 }, (_, i) => largest + 4 * i); // providers give these sizes
 const mbit = (kbit) => (kbit ? String(kbit / 1000) : "");
 
@@ -53,21 +53,21 @@ export async function internet(place, state) {
   choose();
   place.replaceChildren(...[h("div", { class: "head" }, h("h2", {}, "Traffic and quality"), h("label", {}, h("span", { class: "unseen" }, "Time shown"), span)),
     h("div", { class: "side pairs" }, graphs.slice(0, GRAPHS.length).map((g) => g.root)),
-    shaping.enabled && [h("h2", {}, "Queues of traffic shaping"), h("p", { class: "quiet" }, "Queue delay is how long packets wait in this router. During large transfers without traffic shaping, they would wait longer: uploads in the modem, downloads at your provider. A dropped packet tells its sender to slow down, which is normal during large transfers."),
+    shaping.enabled && [h("h2", {}, "CAKE queues"), h("p", { class: "quiet" }, "Queue delay is how long packets wait in CAKE on this router. During large transfers without CAKE, they would wait longer: uploads in the modem, downloads at your provider. A dropped packet tells its sender to slow down, which is normal during large transfers."),
       h("div", { class: "side pairs", "data-shaping": true }, graphs.slice(GRAPHS.length).map((g) => g.root))], all,
-    card(opened, admin, "Traffic shaping", "Traffic shaping", [
-      field("Keep the connection responsive under load", on, { where: `${at}.shaping.enabled`, help: "Holds back large transfers a little, so that calls, games and pages do not wait behind them. Every device gets a fair share." }),
+    card(opened, admin, "Traffic shaping (SQM)", "Traffic shaping", [
+      field("Shape the WAN with CAKE", on, { where: `${at}.shaping.enabled`, help: "CAKE is a Linux queue discipline for smart queue management (SQM). It limits both directions to the speeds below, slightly less than the line can do. So packets wait in the router, and not in the modem or at your provider (bufferbloat). It divides the bandwidth fairly between devices. Uploads also get four priorities by DSCP (diffserv4)." }),
       field("Download, Mbit/s", down, { where: `${at}.shaping.download_kbit`, help: "About 90 to 95 percent of what a speed test shows when nothing else is running." }),
       field("Upload, Mbit/s", up, { where: `${at}.shaping.upload_kbit` }),
-      advanced(field("Kind of line", kind, { where: `${at}.shaping.line`, help: "Lines add different amounts of data around each packet. “Not sure” is always safe and costs a little speed." })),
+      advanced(field("Link layer overhead", kind, { where: `${at}.shaping.line`, help: "The overhead keyword of CAKE (tc-cake(8)): how much the line adds to each packet. “conservative” counts 48 bytes and ATM cells, more than is likely on any widely used line. That is safe, but gives away some speed." })),
     ], (s) => { s.connections[name].shaping = { enabled: on.checked, ...(down.value && { download_kbit: kbit(down) }), ...(up.value && { upload_kbit: kbit(up) }), line: kind.value }; }),
     card(opened, admin, "Connection", "Internet connection", [
       h("p", { class: "quiet" }, "Changes here interrupt internet access for a few seconds."),
       field("Public IPv4 address", way, { help: "Choose “Static address” only if your provider assigned you one." }), fixed,
-      field("Use IPv6", v6, { where: `${at}.ipv6.enabled` }),
+      field("IPv6 with prefix delegation", v6, { where: `${at}.ipv6.enabled`, help: "The active router requests a prefix from your provider with DHCPv6 (DHCPv6-PD)." }),
       advanced(field("IPv6 prefix length to request", size, { where: `${at}.ipv6.ask_for_prefix`, help: "Each network needs a /64 of the delegated prefix. If your provider delegates less, only the first networks get IPv6." }),
       field("Answer ping from the internet", ping, { where: `${at}.answer_ping`, help: "Useful for monitoring from outside. Without it, the router does not react to strangers at all." }),
-      field("Drop private source addresses", sources, { where: `${at}.drop_private_sources`, help: "Drops new packets from the internet with a private or reserved source address, which are forged or misrouted. Turn it off if your provider needs to reach the router from private addresses, or if devices behind the provider’s own box use your port forwards." }),
+      field("Drop private and reserved source addresses", sources, { where: `${at}.drop_private_sources`, help: "Drops new packets from the internet with a private or reserved source address, which are forged or misrouted. Turn it off if your provider needs to reach the router from private addresses, or if devices behind the provider’s own box use your port forwards." }),
       field("WAN MAC address", mac, { where: `${at}.mac`, help: "Both routers use it, so your provider sees one device. Many cable modems must be restarted after it changes." })),
     ], (s) => {
       const { address: _, gateway: __, ...rest } = s.connections[name], own = way.value === "fixed" ? { address: address.value.trim(), gateway: gateway.value.trim() } : {};

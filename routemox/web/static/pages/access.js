@@ -74,7 +74,7 @@ function nameCard(opened, admin, active) {
   const on = check(named.update), six = check(named.ipv6), name = input(named.name, { inputmode: "url", placeholder: "home.example.com" }), service = select(SERVICES, provider.service ?? "");
   const server = input(provider.server, { inputmode: "url", placeholder: "dynupdate.example.com" }), user = input(provider.user), token = input("", { type: "password", autocomplete: "off" });
   const own = [field("Provider’s server", server, { where: "dns_provider.server", none: "None" }), field("User name", user, { where: "dns_provider.user", none: "None" })];
-  const about = h("p", { class: "quiet" }), sixField = field("Also the IPv6 address", six, { where: "public_name.ipv6", help: "The AAAA record then leads to the active router itself. A port forward for IPv6 opens the address of the device instead, so for that make an AAAA record of your own and leave this off." });
+  const about = h("p", { class: "quiet" }), sixField = field("Update the AAAA record too", six, { where: "public_name.ipv6", help: "The AAAA record then leads to the active router itself. A port forward for IPv6 opens the address of the device instead, so for that make an AAAA record of your own and leave this off." });
   const secret = h("div", {}, field("Token or password", token), about), said = h("div", { role: "status" });
   const update = () => {
     for (const one of own) one.hidden = service.value !== "dyndns2";
@@ -92,9 +92,9 @@ function nameCard(opened, admin, active) {
     if (answer) said.replaceChildren(...(answer.ok ? last(answer.ok) : [h("p", { class: "problem" }, answer.refused[0].text)]));
   };
   if (named.update) said.replaceChildren(...last(state));
-  return card(opened, admin, "Your name on the internet", "Name on the internet", [
+  return card(opened, admin, "Dynamic DNS", "Dynamic DNS", [
     field("Name", name, { where: "public_name.name", none: "None", help: "A name of your own that leads to your home from anywhere, for example for a port forward." }),
-    field("Keep its address up to date", on, { where: "public_name.update", help: "Dynamic DNS: when your internet provider gives you another address, the active router tells your DNS provider." }),
+    field("Update the A record when the public address changes", on, { where: "public_name.update", help: "The active router does it through the API of your DNS provider, or with the dyndns2 protocol." }),
     field("DNS provider", service, { where: "dns_provider.service", none: "None" }), own, secret, sixField, said,
     named.update && admin && active && h("div", { class: "buttons" }, button("Update now", (event) => now(event), { "data-name-now": true })),
   ], (s) => {
@@ -176,8 +176,8 @@ function tailscaleCard(opened, admin) {
   const { tailscale, ssh, routers } = opened.settings, on = check(tailscale.enabled), name = input(tailscale.name, { class: "mono" }), looking = tailscale.enabled && admin;
   const { tag, ports } = FACTS.tailscale, steps = h("ul", { "data-routers": true }), next = h("div", {});
   const node = card(opened, admin, "Tailscale", "Tailscale", [
-    field("Reach the active router through Tailscale", on, { where: "tailscale.enabled", help: `For this page, and for SSH if it is on, from wherever your devices with Tailscale are. ${routers > 1 ? "Each router installs" : "The router installs"} Tailscale’s program, and you sign it in to your account. The rules of that account decide who may connect. A change here asks for your password.` }),
-    advanced(field("Name of the service", name, { where: "tailscale.name", help: "The name of the Tailscale Service. Two installations of Routemox in one account need different names." })),
+    field("Reach the active router through a Tailscale Service", on, { where: "tailscale.enabled", help: `For this page, and for SSH if it is on, from wherever your devices with Tailscale are. ${routers > 1 ? "Each router installs" : "The router installs"} Tailscale’s program, and you sign it in to your account. The rules of that account decide who may connect. A change here asks for your password.` }),
+    advanced(field("Name of the Tailscale Service", name, { where: "tailscale.name", help: "The name of the Tailscale Service. Two installations of Routemox in one account need different names." })),
     looking && [h("div", { role: "status" }, steps), next],
   ], (s) => { s.tailscale = { enabled: on.checked, name: name.value.trim() }; });
   const line = (router, r) => {
@@ -235,7 +235,7 @@ export async function access(place, state) {
   const own = input(page.https.name, { inputmode: "url", placeholder: "router.example.com" }), terms = check(page.https.terms_accepted), said = h("div", { role: "status" });
   const free = [field("Name of this page", own, { where: "web_page.https.name", none: "None", help: "A name in your own domain. Only the routers answer for it, inside your networks. It appears in public lists of all certificates, so choose one that says nothing you want to keep to yourself." }),
     field("I accept Let’s Encrypt’s terms", terms, { where: "web_page.https.terms_accepted", after: h("p", {}, h("a", { href: "https://letsencrypt.org/repository/", target: "_blank", rel: "noopener noreferrer" }, "Read them (opens a new tab)")) })];
-  const needs = h("p", { class: "quiet" }, "The page stays closed to the internet: the proof that the name is yours goes through your DNS provider. Choose it under “Your name on the internet”, with its token. Cloudflare and deSEC can do this. The router renews the certificate by itself.");
+  const needs = h("p", { class: "quiet" }, "The page stays closed to the internet: the proof that the name is yours goes through your DNS provider. Choose it under “Dynamic DNS”, with its token. Cloudflare and deSEC can do this. The router renews the certificate by itself.");
   const renewal = opened.lets_encrypt ?? {}, again = async (event) => {
     const answer = await whileOff(event.target, () => request("renew-now"));
     if (answer) said.replaceChildren(h("p", answer.refused ? { class: "problem" } : { "data-renewing": true }, answer.refused ? answer.refused[0].text : "The router is asking for a certificate. Open this page again in a few minutes to see what came of it."));

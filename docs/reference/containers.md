@@ -43,7 +43,8 @@ again, from the other router's file or from a new installation, and correct the 
 - **Upstream DNS:** Unbound forwards queries to Cloudflare, Quad9 or Google (`dns.upstream`), always with DNS over TLS.
 - **NTP:** chrony serves the time without setting the clock of the Proxmox host. See [NTP servers](settings.md#ntp-servers).
 - **Traffic shaping:** CAKE on `wan` for uploads, and on an `ifb` device for downloads. It shares the bandwidth fairly between devices, not only
-  between connections.
+  between connections. Uploads have four priority classes by DSCP (`diffserv4`), and TCP acknowledgments that a later one replaces are left out
+  (`ack-filter`). Downloads have one class (`besteffort`), and their DSCP marks are cleared (`wash`).
 - **Email from devices:** Postfix accepts mail from the networks you choose and hands it to your email provider over TLS, with your login.
 
 ## Installing

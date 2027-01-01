@@ -38,7 +38,7 @@ export async function ports(place, state) {
       at: "port_forwards", get: (s) => s.port_forwards, form: forwardForm,
     }),
     card(opened, admin, "Automatic port mapping", "Automatic port mapping", [
-      field("Let chosen devices open ports for themselves", on, { where: "port_mapping.enabled", help: "Uses NAT-PMP and PCP, only for the devices below and each only for itself. UPnP, which any program can misuse, is never offered." }),
+      field("Automatic port mapping with NAT-PMP and PCP", on, { where: "port_mapping.enabled", help: "Devices chosen below can open ports for themselves, such as a game console (miniupnpd). Each can do so only for its own address. UPnP IGD, which any program can misuse, is never offered." }),
       group("Devices", "port_mapping.devices", chosen.length ? chosen.map(([r, c]) => field(`${r.name} (${r.address})`, c)) : h("p", { class: "quiet" }, first)),
       advanced(
         group("Ports they may open", "port_mapping.ports", h("div", { class: "side" }, field("First port", ports[0]), field("Last port", ports[1])),
@@ -46,8 +46,8 @@ export async function ports(place, state) {
         group("How long a port may stay open, in seconds", "port_mapping.lifetime_seconds", h("div", { class: "side" }, field("Shortest", times[0]), field("Longest", times[1])),
           { help: "The requested lifetime is kept between these two. Then the mapping expires, unless the device renews it." })),
     ], (s) => { s.port_mapping = { ...s.port_mapping, enabled: on.checked, devices: chosen.filter(([, c]) => c.checked).map(([r]) => r.name), ports: ports.map(whole), lifetime_seconds: times.map(whole) }; }),
-    card(opened, admin, "From your own networks", "Port forwards from inside", [
-      field("Port forwards also work from inside", inside, { where: `${at}.enabled`, help: "Devices in your networks reach a port forward at your public IPv4 address too, so a name such as cloud.example.com works at home and outside (hairpin NAT). Every network with internet access can use them, also guests, and the server sees their private address." }),
+    card(opened, admin, "Port forwards from inside (hairpin NAT)", "Port forwards from inside", [
+      field("Hairpin NAT", inside, { where: `${at}.enabled`, help: "Devices in your networks reach a port forward at your public IPv4 address too, so a name such as cloud.example.com works at home and outside (NAT loopback). Every network with internet access can use them, also guests, and the server sees their private address, or the router’s address if they are in its own network." }),
       advanced(group("Networks left out", `${at}.networks_left_out`, left.map(([n, c]) => field(n, c)), { help: "Devices in these networks cannot use your port forwards at the public IPv4 address, nor those for IPv6." })),
     ], (s) => { s.connections[name].hairpin_nat = { enabled: inside.checked, networks_left_out: left.filter(([, c]) => c.checked).map(([n]) => n) }; }),
   );

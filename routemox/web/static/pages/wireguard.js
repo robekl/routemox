@@ -16,7 +16,7 @@ function server(opened, admin) {
   return card(opened, admin, "WireGuard", "WireGuard", [
     field("Reach your home with WireGuard", on, { where: "wireguard.enabled", help: "A VPN server on the routers, for phones and laptops that are away. It needs a public address, and no account anywhere. A change here asks for your password." }),
     group("Devices in the VPN may reach every device in", "wireguard.can_reach", reach.map(([name, c]) => field(name, c))),
-    field("Internet access through your home", internet, { where: "wireguard.internet", help: "For devices that send all their traffic through the tunnel. Websites then see your home’s IPv4 address. IPv6 to the internet is blocked in the tunnel, so that nothing goes around it." }),
+    field("Internet access for devices in the VPN (NAT)", internet, { where: "wireguard.internet", help: "For devices that send all their traffic through the tunnel. Websites then see your home’s IPv4 address. IPv6 to the internet is blocked in the tunnel, so that nothing goes around it." }),
     field("They may open this page", page, { where: "wireguard.web_page", help: "They then also reach private addresses behind the WAN, such as the page of your modem." }), field("They may use SSH to the routers", ssh, { where: "wireguard.ssh", help: "Only if SSH is on, and with one of its keys." }),
     advanced(field("UDP port", port, { where: "wireguard.port", help: "Every device must be set up again after a change." }),
       field("Third octet of its addresses", octet, { where: "wireguard.third_octet", help: "The VPN has a range of its own. No network may use it. Every device must be set up again after a change." })),
@@ -53,7 +53,7 @@ function showOnce(name, { text, picture, lasting }) {
     h("div", { class: "buttons" }, button("Keep this device", keep, { class: "main", "data-keep-device": true })), kept, h("p", { class: "quiet" }, "First keep the change here. Otherwise it is undone within 2 minutes."),
     h("p", {}, "On a phone, open the WireGuard app, add a tunnel, and scan this:"), qr(picture, "QR code for the WireGuard app"),
     h("p", {}, "On a computer, save the file and import it into the WireGuard app."), h("div", { class: "buttons" }, button("Save the file", save, { "data-save": true })),
-    !lasting && h("p", { class: "problem", "data-address-may-change": true }, "It connects to your public address of now. If your internet provider gives you another one, this device no longer finds your home. A name on the internet with updates prevents that.")], () => true, { action: "Done", keep: true });
+    !lasting && h("p", { class: "problem", "data-address-may-change": true }, "It connects to your public address of now. If your internet provider gives you another one, this device no longer finds your home. Dynamic DNS prevents that.")], () => true, { action: "Done", keep: true });
 }
 
 function devices(opened, admin, active) {
@@ -61,7 +61,7 @@ function devices(opened, admin, active) {
   const add = () => {
     const name = input("", { placeholder: "phone" }), everything = check(true);
     dialog("Add a device", [field("Name", name, { where: "name", help: "Letters, digits and dashes. In your home, the device has this DNS name." }),
-      field("Send all its traffic through your home", everything, { help: "Safer in other people’s Wi-Fi. Turned off, only what is for your home goes through the tunnel, and all DNS queries." })], async (form) => {
+      field("Full tunnel: send all its traffic through your home", everything, { help: "Safer in other people’s Wi-Fi. AllowedIPs is then 0.0.0.0/0 and ::/0. Turned off (split tunnel), only what is for your home goes through the tunnel, and all DNS queries." })], async (form) => {
       const made = await request("vpn-device", { everything: everything.checked });
       if (!made?.ok) { form.querySelector(".problems").textContent = made?.refused?.[0].text ?? ""; return false; }
       const draft = copy(opened), { public_key, host } = made.ok, called = name.value.trim();

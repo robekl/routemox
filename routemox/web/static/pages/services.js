@@ -43,8 +43,8 @@ function emailCard(opened, admin) {
     field("Provider’s server", provider, { where: "email.provider", help: "The server’s name, a colon, and the port: 587 or 465. TLS is always used." }),
     field("User name", user), field("Password", password),
     h("p", { class: "quiet" }, opened.has["email-login"] ? "A login is saved. Leave both empty to keep it." : "Many providers need a separate app password for this."),
-    field("Send email for devices inside", devices, { where: "email.enabled", help: "Devices use the router’s address as SMTP server, port 25, without a login." }),
-    group("Networks that may send email", "networks", networks.map(([name, c]) => field(name, c, { where: `networks.${name}.email` })), { help: "This choice counts only while “Send email for devices inside” is on. The page Networks has it too." }),
+    field("SMTP relay for devices inside", devices, { where: "email.enabled", help: "Devices use the router’s address as SMTP server, port 25, without a login. Postfix hands their email to your provider over TLS, with the login above." }),
+    group("Networks that may send email", "networks", networks.map(([name, c]) => field(name, c, { where: `networks.${name}.email` })), { help: "This choice counts only while “SMTP relay for devices inside” is on. The page Networks has it too." }),
     field("Send email alerts", on, { where: "email.alerts.enabled", help: `The routers tell you when one takes over, when internet access was lost, and when something has a fault. Each router sends what it noticed itself, at most ${FACTS.alerts_per_hour} messages an hour.` }),
     toField,
     alerts.enabled && admin && h("div", { class: "buttons" }, test), said,
@@ -116,11 +116,11 @@ export async function services(place, state) {
       const chosen = using.filter(([, , c]) => c.checked).map(([name]) => name), before = d.dns.upstream.filter((name) => chosen.includes(name)); // in the file's order
       d.dns = { ...d.dns, private_domains: readLines(privately).map(plainName), upstream: [...before, ...chosen.filter((name) => !before.includes(name))] };
     }),
-    card(opened, admin, "Ads and trackers", "Blocking ads and trackers", [
-      field("Block ads and trackers", block, { where: "dns.blocking.enabled", help: "A DNS blacklist for ads, trackers and malicious sites, for every device that uses this router for DNS. The list is conservative: it avoids breaking sites." }),
+    card(opened, admin, "DNS blacklist", "DNS blacklist", [
+      field("Block ads and trackers with a DNS blacklist", block, { where: "dns.blocking.enabled", help: "Unbound answers that the names of ads, trackers and malicious sites do not exist (NXDOMAIN), to every device that uses this router for DNS. The list is OISD small, updated every day. It is conservative: it avoids breaking sites." }),
       ...listState(blocking, opened.blocklist ?? {}),
       advanced(field("Never block", never, { where: "dns.blocking.allow", help: "One domain per line, including its subdomains. These win over all lists." }),
-        field("Always block", always, { where: "dns.blocking.block", help: "One domain per line, including its subdomains. These are blocked even while “Block ads and trackers” is off. The servers that the routers need, such as those for updates and time, are never blocked." })),
+        field("Always block", always, { where: "dns.blocking.block", help: "One domain per line, including its subdomains. These are blocked even while “Block ads and trackers with a DNS blacklist” is off. The servers that the routers need, such as those for updates and time, are never blocked." })),
     ], (d) => { d.dns.blocking = { enabled: block.checked, allow: readLines(never).map(plainName), block: readLines(always).map(plainName) }; }),
     card(opened, admin, "DNS interception", "DNS interception", [
       field("Intercept DNS queries to other servers", answers, { where: "dns.intercept.enabled", help: "Some devices and apps use a DNS server of their own, so ad blocking and local names do not work for them. With this on, the router answers those queries itself (port 53). DNS over TLS or HTTPS is not affected. Leave out a recursive resolver of your own, under Advanced options." }),

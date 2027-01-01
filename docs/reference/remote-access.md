@@ -2,7 +2,7 @@
 
 Reaching your home and the routers from somewhere else.
 
-## Name on the internet (dynamic DNS)
+## Dynamic DNS
 
 A name of your own, such as `home.example.com`, can lead to your home from anywhere. When your internet provider gives you another
 address, the active router tells your DNS provider. It is off after the installation (`public_name` and `dns_provider`).
@@ -44,7 +44,7 @@ The web page can have a certificate that every browser trusts, for a name in a d
 internet. It is off after the installation.
 
 - **What it needs:** Cloudflare or deSEC as the DNS provider and its token (see
-  ["Name on the internet"](#name-on-the-internet-dynamic-dns)), a name such as `router.example.com`, and that you accept Let's Encrypt's
+  ["Dynamic DNS"](#dynamic-dns)), a name such as `router.example.com`, and that you accept Let's Encrypt's
   terms. It needs no email address and no public address.
 - **How it proves the name:** the router puts a text into the DNS records of the name (the challenge DNS-01), waits until the domain's DNS
   servers have it, and removes it afterward.
@@ -70,9 +70,9 @@ account anywhere, but a public address: with CGNAT, a device cannot find your ho
 - **What its devices may do** is chosen as for a network: which networks they reach, internet access, the web page, and SSH to the
   routers. They always get DNS and NTP from the router. From your networks, only answers reach them.
 - **A new device:** the router makes its keys and shows the whole configuration once, as a QR code and as a file. The private key is kept
-  nowhere. The device connects to your name on the internet, or else to your public address of the moment. If that address can change, set
-  up the name first.
-- **"All its traffic"** sends everything through your home, IPv6 too. The tunnel has no IPv6 to the internet, and the router says so at
+  nowhere. The device connects to the name of [Dynamic DNS](#dynamic-dns), or else to your public address of the moment. If that address
+  can change, set up dynamic DNS first.
+- **"Full tunnel"** sends all traffic of the device through your home, IPv6 too. The tunnel has no IPv6 to the internet, and the router says so at
   once, so the device takes IPv4 and nothing goes around the tunnel.
 - **No MAC addresses:** blocking a device, and leaving a device out of an interception, do not count in the tunnel. To keep a device out,
   remove it.

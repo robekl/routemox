@@ -50,8 +50,8 @@ function offsite(opened, admin, active) {
   };
   showKey();
   if (backup.enabled) said.replaceChildren(...last(state));
-  return card(opened, admin, "Automatic backup", "Automatic backup", [
-    field("Copy the settings to another machine after each change", on, { where: "backup.enabled", help: "Sends the same file as “Download a backup” over SFTP to a NAS or any Linux machine. There are no passwords and no private keys in it, but everyone who can read it there sees the names and MAC addresses of your devices, and your notes." }),
+  return card(opened, admin, "Automatic backup (SFTP)", "Automatic backup", [
+    field("Copy the settings over SFTP after each change", on, { where: "backup.enabled", help: "Sends the same file as “Download a backup” over SFTP to a NAS or any Linux machine. There are no passwords and no private keys in it, but everyone who can read it there sees the names and MAC addresses of your devices, and your notes." }),
     field("Host", host, { where: "backup.host", none: "None", help: "The name or address of the other machine." }), field("User", user, { where: "backup.user", none: "None" }),
     group("Fingerprint", "backup.host_key", theirs),
     admin && h("div", { class: "buttons" }, button("Show its fingerprint", ask, { "data-ask": true }), active && button("Show the routers’ key", own, { "data-own": true })), line,

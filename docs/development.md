@@ -36,6 +36,9 @@ This applies to every text: the web page, the install script, messages, document
 - **Short, plain sentences** in American English.
 - **The reader runs Proxmox,** so they know their way around networks and Linux. Use the usual technical term (DNS queries, DNS
   over TLS, NTP, VLAN, kernel) and not a paraphrase of it. Explain only what is special to Routemox or rarely met.
+- **A label names the technology, and its help says what runs.** A switch that turns on CAKE is called "Shape the WAN with CAKE", not "Keep
+  the connection responsive under load". A label that only promises an effect hides what the router does, and nobody can look it up. The help
+  text names the program, the protocol or the list (CAKE, Postfix, NAT-PMP, OISD small), then what it does and when to change it.
 - **The name is Routemox**, with one capital, as Proxmox writes its own. Folders, commands and services: `routemox`.
 - **Say exactly what is meant,** so that nobody has to look back or guess. A number has its unit ("less than 10 seconds", not "less than 10"). A table row, a list item and
   a section can be understood without the one before. Name the thing again instead of writing "the same", "as above" or "here

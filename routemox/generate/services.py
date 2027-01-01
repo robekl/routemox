@@ -268,7 +268,8 @@ class Announced:
 
 
 # How long a device may go on using an address without hearing from a router, and prefer it for new connections. Short,
-# so that a device which missed the end of a block does not keep it for long (RFC 9096, section 4)
+# so that a device which missed the end of a block does not keep it for long (RFC 9096, section 4). If less is left of
+# the provider's lease, radvd announces that by itself: it reads it from the addresses (2.20, send.c; RFC 9096, 3.3)
 VALID_SECONDS, PREFERRED_SECONDS = 5400, 2700
 # How long the end of a block is announced: at least as long as devices may keep it. Up to 13.1, that was a day
 OLD_BLOCK_SECONDS = 86400

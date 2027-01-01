@@ -59,8 +59,8 @@ IPv6 is on after the installation. It works alongside IPv4 and fails over togeth
 - **Local addresses:** each network with IPv6 also gets a /64 of a ULA prefix (RFC 4193), so devices reach the router's DNS server over
   IPv6 without internet access too. The install script makes this prefix once, and Routemox never changes it.
 - **If the provider changes the prefix,** the active router tells devices at once to stop using the old one, also after a restart, and
-  repeats that for a day (RFC 9096, section 3.5). Devices that miss it drop the old addresses after 90 minutes, also if the
-  provider's lease has less time left than that. The router does the same if the prefix is missing for 10 minutes while IPv4 works.
+  repeats that for a day (RFC 9096, section 3.5). Devices that miss it drop the old addresses after 90 minutes at the
+  latest. The router does the same if the prefix is missing for 10 minutes while IPv4 works.
 - **If the provider has no IPv6,** the router does not announce itself as a default router, so devices do not wait for IPv6.
 - **To open a port,** turn on IPv6 for a port forward. There is no NAT for IPv6, so the firewall opens the port of the device itself
   (`to_port`). It knows the device by the last 64 bits of its address (`ipv6_suffix`), because the prefix can change. So the device needs

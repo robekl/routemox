@@ -38,7 +38,7 @@ export async function ports(place, state) {
       at: "port_forwards", get: (s) => s.port_forwards, form: forwardForm,
     }),
     card(opened, admin, "Automatic port mapping", "Automatic port mapping", [
-      field("Automatic port mapping with NAT-PMP and PCP", on, { where: "port_mapping.enabled", help: "Devices chosen below can open ports for themselves, such as a game console (miniupnpd). Each can do so only for its own address. UPnP IGD, which any program can misuse, is never offered." }),
+      field("Automatic port mapping with NAT-PMP and PCP", on, { where: "port_mapping.enabled", help: "Programs on the devices chosen below can open ports for themselves (miniupnpd). Each device can do so only for its own address. UPnP IGD is never offered. A program or a game console that asks only with UPnP needs a port forward." }),
       group("Devices", "port_mapping.devices", chosen.length ? chosen.map(([r, c]) => field(`${r.name} (${r.address})`, c)) : h("p", { class: "quiet" }, first)),
       advanced(
         group("Ports they may open", "port_mapping.ports", h("div", { class: "side" }, field("First port", ports[0]), field("Last port", ports[1])),

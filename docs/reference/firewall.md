@@ -65,6 +65,8 @@ IPv6 is on after the installation. It works alongside IPv4 and fails over togeth
 - **To open a port,** turn on IPv6 for a port forward. There is no NAT for IPv6, so the firewall opens the port of the device itself
   (`to_port`). It knows the device by the last 64 bits of its address (`ipv6_suffix`), because the prefix can change. So the device needs
   a static interface identifier.
+- **Ping from the internet** reaches no device over IPv6 either. The router itself answers only with `answer_ping`. Messages that IPv6 depends on, such as "packet too big",
+  do get through.
 - **An exception for a single device** covers IPv6 only if the device's reservation has an `ipv6_suffix`.
 - **Failover:** IPv6 connections are synced to the idle router too. If the active router loses only its IPv6 internet access, it does not
   hand over.

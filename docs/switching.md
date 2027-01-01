@@ -29,7 +29,11 @@ Take screenshots of its pages, and save its settings to a file if it can do that
 - **Its own address in your network,** such as `192.168.1.1`, and its DHCP range.
 - **Port forwards:** the port, the device and the port on that device.
 - **Networks of their own** for guests or smart-home devices, with their VLAN IDs.
+- **Devices that it keeps from the internet,** with their MAC addresses. Routemox does not know them, so after you connect it, they have internet access
+  until you block them on the page "Devices".
 - **What else it does for you,** such as a VPN, dynamic DNS or blocked websites.
+- **Connections to other places** that it joins into one network with yours, for example with ZeroTier (a layer 2 bridge). Routemox cannot replace such a bridge.
+  Keep a small device for it, or a container on your Proxmox host.
 - **The MAC address of its WAN,** if your provider only accepts a device that it knows.
 
 Wi-Fi names and passwords belong to the access point and stay as they are.
@@ -90,9 +94,11 @@ yours:
 
 **Afterward,** make the port forwards and the other networks again, on the pages "Port forwards" and "Networks". Then check:
 
+- **Block again** the devices that the old router kept from the internet, on the page "Devices".
 - **The overview** says that every service works and that there is internet access.
 - **A phone on Wi-Fi and a computer on a cable** open a website. If one does not, turn its Wi-Fi off and on, or unplug its cable for a moment: it
-  then asks for an address again.
+  then asks for an address again. That also helps a device that opens no website although it has an address: if the old router used IPv6, the device may go on
+  asking it for names.
 - **The page "Devices"** lists your printer, servers and cameras with the addresses you chose.
 - **A port forward** works from outside, for example from a phone with mobile data.
 

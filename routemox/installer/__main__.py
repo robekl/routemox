@@ -60,6 +60,8 @@ WORDS = {  # what each problem means
     "no-port-for-wan": "the WAN needs a bridge of its own, but this host has no free network port. Add one, or give "
     "the modem a VLAN of its own on a managed switch, as in setup 4",
     "must-carry-all-vlans": "it is the trunk for every internal network, so it cannot have a VLAN ID of its own",
+    "one-network-only": "{} is not VLAN-aware, so it is for one network only. Turn that on in Proxmox under Network "
+    "before you add another one",
     "host-on-internet": "this host has an address on {}, which would put the host itself on the internet",
     "internet-port-without-link": "{} has no network port with a cable in it",
     "host-has-router-address": "the routers need this address, but a host has it: {}. Give the host another one. If it "

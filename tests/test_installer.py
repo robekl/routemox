@@ -1563,6 +1563,15 @@ def test_a_sync_link_on_the_lan_is_asked_again_at_once():
     assert answers.places[0].sync == Plug("vmbr2")
 
 
+@pytest.mark.parametrize("aware", [True, False])
+def test_a_lan_bridge_for_one_network_only_is_pointed_out(aware):
+    hosts = FakeHosts()
+    hosts.facts["one"]["bridges"]["vmbr0"]["vlan_aware"] = aware
+    answers, facts = answered("1", hosts=hosts)
+    told = [p for p in plan.problems(answers, facts) if p.code == "one-network-only"]
+    assert len(told) == (not aware) and not any(p.stops for p in told)
+
+
 def test_bridges_and_cards_of_guests_are_not_taken_for_the_host_s(tmp_path, monkeypatch):
     """Proxmox makes one for each card of a guest that its firewall filters. It leads to the LAN through cards of the
     guest, and looks as if it led nowhere."""

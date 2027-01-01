@@ -285,6 +285,9 @@ def problems(answers, facts):
             bad(where, "other-link", stops=False)
         if p.sync and p.sync.vlan is not None and p.sync.bridge == p.wan.bridge and p.wan.vlan is None:
             bad(where, "not-separate", p.sync.bridge)  # that whole bridge goes to the modem
+        lan = f["bridges"].get(p.inside.bridge)
+        if new and lan and not lan["vlan_aware"]:
+            bad(f"{where} inside", "one-network-only", p.inside.bridge, stops=False)
         if p.inside.vlan is not None:
             bad(f"{where} inside", "must-carry-all-vlans")
         bridge = f["bridges"].get(p.wan.bridge)

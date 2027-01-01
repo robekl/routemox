@@ -143,7 +143,9 @@ SSH gives you a command line on the routers, for example for `routemox status` o
 - **Which router:** `ssh root@routemox.home.arpa` reaches the active router, `routemox-a` always router A, and `routemox-b` router B.
 - **One host key for both routers,** so ssh does not warn after a failover. The web page shows its fingerprint: compare it when you connect
   for the first time.
-- **After a failover,** a session with the gateway address ends, because the other router does not know it.
+- **After a failover, a handover or an update,** a session with the gateway address ends, because the other router does not know it. So does a session
+  to another device that passes through the router with `ssh -J`: for the router, it is a connection to its own SSH server. Through Tailscale, a session
+  also ends when the idle router restarts, if Tailscale chose that one to hand it on.
 - **When a connection is lost,** programs in the background go on, for example an update in `tmux`.
 - **Limits:** 10 connections at a time for each IP address, and 64 for all together. So a device with many IPv6 addresses in a chosen network
   could keep others out.

@@ -17,6 +17,8 @@ git pull
 - **With one router,** the router restarts. For about <!-- restart -->10 seconds there is no internet access, no DNS, no
   DHCP and no traffic between your networks.
 - **Look first:** `./install update --dry-run` lists every command and changes nothing.
+- **If your way to the Proxmox host is SSH through the router** (`ssh -J`), start the update in `tmux` on the host (`apt install tmux`). Your session ends when the
+  routers change over, and without `tmux` the update stops with it.
 - **Defaults that change** are listed before it asks for your yes. What you set to something else stays as it is.
 - **A second host outside the cluster** must be named: `./install update --host ADDRESS`.
 

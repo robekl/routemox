@@ -6,7 +6,7 @@ stops.**
 - **Light:** each router is a Linux container (LXC), not a virtual machine. It uses about 150 MB of memory, and about
   65 MB without the DNS blacklist.
 - **Always there:** with two routers, one does the work. The other one stands by with synced settings, connection states and
-  DHCP leases, and takes over within seconds. Open connections survive.
+  DHCP leases, and takes over within seconds. Open connections through the routers survive.
 - **Online during updates:** a pair is never updated on both routers at once. When you update Routemox, one router works while the other
   one is updated. In the lab, that interrupted internet access once, for about 1 second over IPv4 and 3 seconds over IPv6. Debian's
   packages are updated on one router per night.
@@ -94,7 +94,7 @@ computer of its own.
 
 | Feature | What you get |
 |---|---|
-| **Failover** | When a router stops, the other one takes over by itself. This typically takes a few seconds, and took less than 10 seconds in every lab test. If only the active router's WAN cable comes loose, it takes about 30 seconds, because the router first makes sure that the modem is really gone. Open connections survive. A click on "Hand over" lets the other router take over without a failure, and if you insist, also a router with a fault. |
+| **Failover** | When a router stops, the other one takes over by itself. This typically takes a few seconds, and took less than 10 seconds in every lab test. If only the active router's WAN cable comes loose, it takes about 30 seconds, because the router first makes sure that the modem is really gone. Open connections through the routers survive. A click on "Hand over" lets the other router take over without a failure, and if you insist, also a router with a fault. |
 | **Internet** | IPv4 with DHCP or a static address, and IPv6 with prefix delegation. |
 | **Networks** | Several VLANs, isolated from each other unless you allow access, also for a single device. |
 | **Firewall** | No new connection from the internet reaches your devices unless you allow it. Private and reserved source addresses are dropped, and so are networks on two public lists of known attackers. Port forwards for IPv4 and IPv6, which also work from inside at your public address (hairpin NAT), and automatic port mapping for devices you choose. |

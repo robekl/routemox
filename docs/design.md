@@ -62,7 +62,8 @@ The routers must look like one device from both sides:
 - **To your devices,** the gateway is one address with one MAC address. Both move to the router that becomes active.
 - **To your internet provider,** both routers have the same MAC address and the same DHCP client ID, and only one is connected at a time.
   So the provider sees one customer device and normally gives it the same public address.
-- **Open connections survive,** because the idle router already knows them.
+- **Open connections through the routers survive,** because the idle router already knows them. Connections to a router itself end, such as SSH to it or
+  [through it with `ssh -J`](reference/remote-access.md#ssh-for-people).
 
 The active role moves when a router stops, when one of its important services fails and the other router is well, or when only its own
 connection to the modem is broken. It does not move back by itself: a router that keeps failing must not disturb the network again and

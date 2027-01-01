@@ -99,7 +99,7 @@ export function overview(place, first) {
       const answer = await request("state"); // what is shown may be seconds old
       if (!answer) return;
       const doubts = (answer.ok?.handover ?? answer.refused).map((r) => r.text);
-      const words = [first, `Open connections continue. Internet access is interrupted for up to ${FACTS.handover_seconds} seconds.`, ...last, ...doubts].filter(Boolean);
+      const words = [first, `Open connections through the routers continue. Internet access is interrupted for up to ${FACTS.handover_seconds} seconds.`, ...last, ...doubts].filter(Boolean);
       if (await ask(title, words, action, doubts.length > 0)) await then(doubts.length > 0);
     };
     // in maintenance, this router looks whether the other one has internet, because that one would hand back late, or not at all

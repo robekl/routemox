@@ -52,6 +52,9 @@ want that, replace the rule. Tailscale explains how under
 | A device in one of your networks | `ssh -J root@routemox.example.ts.net USER@nas.home.arpa` |
 
 - **SSH** must be on, with your public key, under Access. No network needs to be chosen for it.
+- **SSH sessions end at a failover, a handover and an update,** also those to your devices with `-J`, because they pass through an SSH server on the
+  router. Connecting again works within seconds; if a router stopped dead, it can take 12.5 seconds. To keep your work, run it in `tmux` on the
+  device. With Tailscale on the device itself, or on another one in your network that you use with `-J`, a session does not pass through the router's SSH server.
 - **The certificate:** the built-in certificate does not cover the Tailscale name, so the browser warns. Tailscale encrypts the
   connection as well.
 - **A second installation** of Routemox in the same account needs another name for its service. First use the new name instead of

@@ -104,7 +104,7 @@ export function dialog(title, parts, save, { action = "Save", danger = false, ke
   const problems = h("div", { class: "problems", role: "alert" });
   const go = h("button", { type: "submit", class: danger ? "danger" : "main" }, action);
   const form = h("form", { novalidate: true }, h("h2", {}, title), problems, parts,
-    h("div", { class: "buttons" }, button(action ? "Cancel" : "Close", () => box.close()), action && go));
+    h("div", { class: "buttons" }, !keep && button(action ? "Cancel" : "Close", () => box.close()), action && go)); // what is shown once has nothing to cancel
   const box = h("dialog", { "aria-label": title, "aria-describedby": about, "data-keep": keep, onclose: () => box.remove() }, form);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();

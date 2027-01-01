@@ -118,6 +118,7 @@ test("closing every dialog leaves none behind", () => {
 
 test("a password shown only once stays", () => {
   const box = dialog("Once", [], () => true, { keep: true });
+  assert.equal(box.querySelectorAll("button").length, 1); // nothing to cancel: it is made already
   dialog("Other", [], () => true);
   closeDialogs();
   assert.deepEqual(document.querySelectorAll("dialog"), [box]);

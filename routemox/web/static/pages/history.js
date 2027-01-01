@@ -24,18 +24,29 @@ function offsite(opened, admin, active) {
   const { backup } = opened.settings, state = opened.backup ?? {}, on = check(backup.enabled);
   const host = input(backup.host, { inputmode: "url", placeholder: "nas.home.arpa" }), user = input(backup.user, { placeholder: "routemox" });
   const port = input(backup.port, { inputmode: "numeric" }), folder = input(backup.folder, { class: "mono" }), whole = () => (/^\d+$/.test(port.value.trim()) ? Number(port.value) : port.value.trim());
-  let key = backup.host_key, print = state.host; // the key that somebody compared, and how it looks
+  // The key that somebody compared, how it looks, and for which machine. What a machine shows is kept apart until somebody says that it is right.
+  const here = () => `${host.value.trim()} ${whole()}`, code = (text) => h("code", { class: "mono long", "data-fingerprint": text }, text);
+  let used = { key: backup.host_key, print: state.host, at: here() }, shows = null, wrong = null, drawn = null; // drawn: screen readers read out what is put there, so only what is new
   const theirs = h("div", { role: "status" }), line = h("div", { role: "status" }), said = h("div", { role: "status" });
   const problem = (answer) => h("p", { class: "problem" }, answer.problems ? problemText(answer.problems[0]) : answer.refused[0].text);
-  const showKey = (fresh = false) => theirs.replaceChildren(...(print ? [h("p", {}, fresh ? "The other machine shows this fingerprint: " : "Only a machine with this fingerprint is accepted: ", h("code", { class: "mono long", "data-fingerprint": print }, print)),
-    ...(fresh ? [h("p", { class: "quiet" }, "Compare it with the one on that machine, for example with “ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub” there. If it is the same, save.")] : [])] : [h("p", { class: "quiet" }, "First let the other machine show its fingerprint.")]));
-  const ask = async (event) => {
-    const answer = await whileOff(event.target, () => request("backup-host", { host: host.value.trim(), port: whole() }));
-    if (!answer) return;
-    if (!answer.ok) { theirs.replaceChildren(problem(answer)); return; }
-    ({ key, fingerprint: print } = answer.ok);
-    showKey(true);
+  const known = () => used.key && used.at === here();
+  // A choice is something entered: the page is not drawn anew meanwhile. Its button is gone, so the focus goes to the next one.
+  const chosen = () => { showKey(); show.dispatchEvent(new Event("input", { bubbles: true })); show.focus(); };
+  const showKey = () => { const now = JSON.stringify([known(), used.print, shows, Boolean(wrong)]); if (wrong || now !== drawn) { drawn = now; fillKey(); } };
+  const fillKey = () => theirs.replaceChildren(...[
+    known() ? h("p", { "data-used": true }, "Only a machine with this fingerprint is accepted: ", code(used.print)) : !shows && h("p", { class: "quiet" }, "First let the other machine show its fingerprint."),
+    shows && h("div", { "data-shows": true }, h("p", {}, "The other machine shows this fingerprint: ", code(shows.fingerprint)),
+      h("p", { class: "quiet" }, "Compare it with the one on that machine, for example with “ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub” there."),
+      h("div", { class: "buttons" }, button("It is the same: use it", () => { used = { key: shows.key, print: shows.fingerprint, at: here() }; shows = null; chosen(); }, { "data-use": true }))), wrong && problem(wrong)].filter(Boolean));
+  const ask = async () => {
+    const asked = here(), answer = await whileOff(show, () => request("backup-host", { host: host.value.trim(), port: whole() }));
+    if (!answer || asked !== here()) return; // another machine was entered meanwhile
+    shows = answer.ok && !(known() && answer.ok.key === used.key) ? answer.ok : null; // not the one in use
+    wrong = answer.ok ? null : answer;
+    showKey();
   };
+  const show = button("Show its fingerprint", ask, { "data-ask": true });
+  for (const one of [host, port]) one.addEventListener("input", () => { shows = wrong = null; showKey(); });
   const own = async (event) => {
     const answer = await whileOff(event.target, () => request("backup-key"));
     if (answer) line.replaceChildren(...(answer.ok ? [h("p", {}, "On the other machine, make a user for this alone, and put this line into its file .ssh/authorized_keys:"), h("code", { class: "line", "data-line": true }, answer.ok.line),
@@ -54,11 +65,11 @@ function offsite(opened, admin, active) {
     field("Copy the settings over SFTP after each change", on, { where: "backup.enabled", help: "Sends the same file as “Download a backup” over SFTP to a NAS or any Linux machine. There are no passwords and no private keys in it, but everyone who can read it there sees the names and MAC addresses of your devices, and your notes." }),
     field("Host", host, { where: "backup.host", none: "None", help: "The name or address of the other machine." }), field("User", user, { where: "backup.user", none: "None" }),
     group("Fingerprint", "backup.host_key", theirs),
-    admin && h("div", { class: "buttons" }, button("Show its fingerprint", ask, { "data-ask": true }), active && button("Show the routers’ key", own, { "data-own": true })), line,
+    admin && h("div", { class: "buttons" }, show, active && button("Show the routers’ key", own, { "data-own": true })), line,
     advanced(field("Port", port, { where: "backup.port" }), field("Folder", folder, { where: "backup.folder", help: "Below the user’s home folder, or a full path that begins with a slash. The router makes it if it is not there." })),
     backup.enabled && [said, admin && active && h("div", { class: "buttons" }, button("Back up now", now, { "data-now": true }))],
   ], (s) => {
-    const some = Object.fromEntries(Object.entries({ host: host.value.trim(), user: user.value.trim(), host_key: key }).filter(([, v]) => v));
+    const some = Object.fromEntries(Object.entries({ host: host.value.trim(), user: user.value.trim(), host_key: known() && used.key }).filter(([, v]) => v));
     s.backup = { enabled: on.checked, port: whole(), folder: folder.value.trim(), ...some };
   });
 }

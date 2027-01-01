@@ -124,7 +124,7 @@ there sees the names and MAC addresses of your devices and your notes.
    The file must belong to root. Otherwise somebody who controls a router could replace the line, and then do everything that this user
    may do. On a NAS, make the user on its own page, and then set the owner on its command line.
 3. **Enter the host and the user** on the page, and press "Show its fingerprint". Compare it with
-   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the other machine.
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the other machine, and then press "It is the same: use it".
 4. **Turn the backup on and save.** The first copy follows within a minute.
 
 The routers cannot read, delete or rename files there, but someone who controls a router could empty older copies. Snapshots on the other

@@ -130,7 +130,7 @@ test("what is left out from intercepting counts as a change from the default", a
 test("each setting in a form is saved, and changes nothing else", async (t) => {
   const before = fill(settings, defaults), tried = new Set();
   // these have consequences of their own, tested below and in model.test.mjs
-  const follows = (where) => /^networks\.[^.]*(\.size)?$|^reservations\[\d+\]\.name$/.test(where);
+  const follows = (where) => /^networks\.[^.]*(\.size)?$|^reservations\[\d+\]\.name$|^backup\.(host|port)$/.test(where);
   for (const name of Object.keys(PAGES)) {
     const { root, close } = await visit(t, name);
     const fields = [...forms(root)].map((form) => form.querySelectorAll("[data-where]").length);
@@ -1181,25 +1181,31 @@ test("each router says whether it sends its logs, also when that changes", async
 
 // ---- the automatic backup
 
-test("the key of the other machine is saved only after it was asked for and shown", async (t) => {
+test("the key of the other machine counts once somebody said that it is right", async (t) => {
   const own = structuredClone(settings);
   own.backup = { enabled: false };
-  const { root, close } = await visit(t, "history", own), form = root.querySelectorAll("form.card").find((f) => f.querySelector("[data-ask]"));
+  const { root } = await visit(t, "history", own), form = root.querySelectorAll("form.card").find((f) => f.querySelector("[data-ask]"));
+  const host = form.querySelector("[data-where='backup.host'] input"), saved = async () => (await save(form)).backup.host_key;
+  const ask = async (answer) => { answers["backup-host"] = answer; click(form.querySelector("[data-ask]")); await settle(); };
   assert.equal(form.querySelectorAll("[data-fingerprint]").length, 0);
-  enter(form.querySelector("[data-where='backup.host']").querySelector("input"), " nas.example.com ");
-  assert.equal((await save(form)).backup.host_key, undefined);
-  answers["backup-host"] = { ok: { key: "ssh-ed25519 BBBB", fingerprint: "SHA256:x" } };
-  const mine = asked.length;
-  click(form.querySelector("[data-ask]"));
-  await settle();
+  enter(host, " nas.example.com ");
+  assert.equal(await saved(), undefined);
+  const mine = asked.length, B = { ok: { key: "ssh-ed25519 BBBB", fingerprint: "SHA256:x" } };
+  await ask(B);
   assert.deepEqual(asked[mine], ["backup-host", { host: "nas.example.com", port: 22 }]);
-  assert.equal(form.querySelector("[data-fingerprint]").dataset.fingerprint, "SHA256:x");
-  assert.equal((await save(form)).backup.host_key, "ssh-ed25519 BBBB");
-  answers["backup-host"] = { refused: [{ code: "no-host", text: "no" }] };
-  click(form.querySelector("[data-ask]"));
-  await settle();
-  assert.equal(form.querySelectorAll("[data-fingerprint]").length, 0);
-  close();
+  assert.equal(form.querySelector("[data-shows] [data-fingerprint]").dataset.fingerprint, "SHA256:x");
+  assert.equal(await saved(), undefined); // only looked at
+  click(form.querySelector("[data-use]"));
+  assert.equal(await saved(), "ssh-ed25519 BBBB");
+  await ask({ ok: { key: "ssh-ed25519 CCCC", fingerprint: "SHA256:y" } }); // another one, perhaps of somebody in between
+  assert.equal(await saved(), "ssh-ed25519 BBBB");
+  await ask({ refused: [{ code: "no-host", text: "no" }] });
+  assert.equal(form.querySelector("[data-shows]"), null);
+  assert.equal(await saved(), "ssh-ed25519 BBBB");
+  enter(host, "other.example.com"); // the key belongs to the first one
+  assert.equal(await saved(), undefined);
+  enter(host, "nas.example.com");
+  assert.equal(await saved(), "ssh-ed25519 BBBB");
 });
 
 test("the line for the other machine, and what became of the last copy", async (t) => {

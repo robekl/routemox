@@ -102,8 +102,29 @@ yours:
 - **The page "Devices"** lists your printer, servers and cameras with the addresses you chose.
 - **A port forward** works from outside, for example from a phone with mobile data.
 
+**If you need fixed public IPv6 addresses,** see [IPv6 addresses after the change](#ipv6-addresses-after-the-change). Most people do not.
+
 **If something important does not work,** go back and look for the reason in peace: do what "To go back to your old router" says under
 [Connect](install.md#connect), and undo what you changed on the old router. Each section below says how.
+
+## IPv6 addresses after the change
+
+This matters only if something needs the public IPv6 address of a device: a DNS record, or a firewall rule or an allow list somewhere else.
+
+Your provider gives your home a range of public IPv6 addresses. It can become another one when you change the router, and the provider can
+also change it later. Devices get addresses from the new range by themselves. Correct such records and rules afterward. Inside your home, use names
+or the local IPv6 addresses, which stay the same.
+
+Routemox asks for a /56, which is enough for 256 networks. The provider may give less. To ask for another size, open the page "Internet" and choose
+"IPv6 prefix length to request" under "Advanced options":
+
+| Size | What it means |
+|---|---|
+| /56, recommended | Room for 256 networks with IPv6, such as a guest network beside your own |
+| /60 | Room for 16 networks. Worth a try if your provider gives nothing for a /56 |
+| /64 | One network has IPv6, with more than enough addresses for any home. All others have only IPv4 |
+
+Another size can give you another range at once.
 
 ## Keep the old router for Wi-Fi
 

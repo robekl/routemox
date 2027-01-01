@@ -855,7 +855,7 @@ def test_an_event_without_words_is_shown_all_the_same(event):
 
 
 def test_every_group_that_can_be_chosen_is_one_of_the_timeline():
-    assert set(settings.ALERT_EVENTS) == set(timeline.GROUPS) - {"settings", "block"}
+    assert set(settings.ALERT_EVENTS) == set(timeline.GROUPS) - {"settings", "block", "login"}
     assert set(settings.DEFAULTS["email.alerts.events"]) <= set(settings.ALERT_EVENTS)
     for group, kinds in alerts.ONLY.items():
         assert set(kinds) <= set(timeline.GROUPS[group])

@@ -42,6 +42,7 @@ GROUPS = {
     "attacker": ("attacker",),
     "block": ("blocked", "allowed"),
     "account": ("wrong-codes", "wrong-passwords", *ACCOUNT_CHANGES),
+    "login": ("signed-in",),  # apart, so that many of them never push out a change of the accounts
     "settings": ("settings",),
 }
 GROUP = {kind: group for group, kinds in GROUPS.items() for kind in kinds}
@@ -198,6 +199,11 @@ class Timeline:
         self.warned, self.reached_at = {}, 0  # {MAC address: when it last tried to reach a known attacker}
         for event in sorted(self.mine.events + self.theirs.events, key=lambda e: e["n"]):
             self.know(event)
+        self.own = {"127.0.0.1", "::1"}
+        for n in site.places.values():
+            self.own |= {str(n.gateway), *(str(n.router(r)) for r in "ab")}
+            if n.ipv6_subnet is not None:
+                self.own |= {str(n.gateway_ipv6), *(str(n.router_ipv6(r)) for r in "ab")}
         self.up_since = self.down_since = None
         self.looked_at = self.saved_at = self.alive_at = 0
         self.packages_at, self.packages_again = None, 0
@@ -355,13 +361,15 @@ class Timeline:
         return found
 
     def accounts(self):
-        """Who made, changed or removed an account of the web page, and rows of wrong passwords. The router where that
-        happened writes it down."""
+        """Who signed in to the web page, who made, changed or removed an account, and rows of wrong passwords. The
+        router where that happened writes it down."""
         told, found = self.state.get("accounts", 0), []
         for one in accounts.notes(self.running):
-            if one["at"] > told and GROUP.get(one["kind"]) == "account":
+            if one["at"] > told and GROUP.get(one["kind"]) in ("account", "login"):
                 self.state["accounts"] = one["at"]
-                details = {k: tidy(one[k])[:63] for k in ("name", "by") if one.get(k)}
+                details = {k: tidy(one[k])[:63] for k in ("name", "by", "address") if one.get(k)}
+                if details.get("address") in self.own:
+                    del details["address"]  # Tailscale and an SSH tunnel connect from the router itself
                 found.append(
                     (one["at"], one["kind"], {**details, **({"times": one["times"]} if "times" in one else {})})
                 )

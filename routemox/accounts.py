@@ -77,7 +77,10 @@ def note(running, now, kind, **about):
         known = notes(running)
         at = max(now, known[-1]["at"] + 0.001 if known else 0)  # each has a time of its own, so none is passed over
         known.append({"at": at, "kind": kind, **about})
-        write_private(file, json.dumps(known[-MOST_NOTES:]).encode())
+        # sign-ins have a limit of their own, so that neither pushes the other out before the timeline has read it
+        same = [n for n in known if (n["kind"] == "signed-in") == (kind == "signed-in")]
+        gone = {n["at"] for n in same[:-MOST_NOTES]}
+        write_private(file, json.dumps([n for n in known if n["at"] not in gone]).encode())
 
 
 def notes(running):

@@ -154,6 +154,8 @@ class Control:
             address = place(request.get("address"))
             if action == "sign-in":
                 name, account = self.sign_in(given, address)
+                # the whole address: of IPv6, `address` has only the part that the devices of a network share
+                accounts.note(self.running, self.clock(), "signed-in", name=name, address=request.get("address"))
                 return {"ok": {"name": name}, "token": self.accounts.token(name, account)}
             who = self.accounts.who(request.get("token"))
             if not who:
@@ -450,7 +452,10 @@ class Control:
         ]
 
     def timeline(self, given, asker):
-        return timeline.choose(timeline.everything(self.changes.kept / "events", self.changes.history.entries()), given)
+        events = timeline.everything(self.changes.kept / "events", self.changes.history.entries())
+        if asker["role"] != ADMIN:  # as with the list of accounts
+            events = [e for e in events if timeline.GROUP.get(e["kind"]) != "login"]
+        return timeline.choose(events, given)
 
     def show(self, given, asker):
         return lines(self.changes.differences(given["number"]))

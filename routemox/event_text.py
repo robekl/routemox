@@ -116,6 +116,10 @@ EVENTS = {
         f"{e['times']} wrong passwords in a row were entered for the account {e['name']}. "
         "If nobody forgot theirs, find out which device tries them."
     ),
+    "signed-in": lambda e: (
+        f"{e['name']} signed in to the web page "
+        f"{f'from {e["address"]}' if e.get('address') else 'through Tailscale or an SSH tunnel'}."
+    ),
     "account-new": lambda e: f"{e['by']} made the account {e['name']}.",
     "account-gone": lambda e: f"{e['by']} removed the account {e['name']}.",
     "account-password": lambda e: f"{e['by']} gave {e['name']} a one-time password.",

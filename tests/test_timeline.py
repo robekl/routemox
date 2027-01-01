@@ -397,6 +397,22 @@ def test_changed_accounts_are_told_once(a):
     assert a.seconds(2).kinds("account")[-1] == "account-gone"
 
 
+def test_every_sign_in_is_told_with_the_address_of_the_device(a):
+    """Apart from the changes of accounts: a row of sign-ins must not push those out."""
+    run = a.folder / "run"
+    a.seconds(1)
+    own = [str(x) for n in a.timeline.site.places.values() for x in (n.gateway, n.router("a"))]
+    for address in ("10.10.10.9", "fd12:3456:789a:a::9", *own, None):
+        accounts.note(run, a.now, "signed-in", name="sam", address=address)
+    a.seconds(2)
+    assert not a.events("account")
+    assert [(e["name"], e.get("address")) for e in a.events("login")] == [
+        ("sam", "10.10.10.9"),
+        ("sam", "fd12:3456:789a:a::9"),
+        *[("sam", None)] * (len(own) + 1),  # through Tailscale, the router itself asks
+    ]
+
+
 def test_an_event_of_a_later_version_is_kept(tmp_path):
     log, other = Log(tmp_path / "a.jsonl"), Log(tmp_path / "b.jsonl")
     log.add(event(1), event(2, "wifi6-on", more=[1, {"x": 2}]))

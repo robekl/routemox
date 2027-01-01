@@ -29,6 +29,7 @@ from routemox import (
     ondemand,
     public_keys,
     settings,
+    timeline,
     web,
 )
 from routemox.change import EMAIL_LOGIN, Refused
@@ -184,7 +185,9 @@ def test_one_device_cannot_lock_out_another(service):
 
 
 def told(service):
-    return [(n["kind"], n["name"], n.get("by"), n.get("times")) for n in accounts.notes(service.changes.running)]
+    """All but the sign-ins"""
+    found = [n for n in accounts.notes(service.changes.running) if n["kind"] != "signed-in"]
+    return [(n["kind"], n["name"], n.get("by"), n.get("times")) for n in found]
 
 
 def test_many_wrong_passwords_are_told_and_lock_nobody_out(service):
@@ -264,6 +267,40 @@ def test_who_changes_accounts_is_written_down(service):
     kind, name, by, _ = told(service)[-1]
     assert (kind, name) == ("account-new", "kim")
     assert by != "admin"
+
+
+def test_every_sign_in_is_written_down_and_nothing_else_is_one(service):
+    def those():
+        return [(n["name"], n["address"]) for n in accounts.notes(service.control.running) if n["kind"] == "signed-in"]
+
+    before = len(those())
+    service.ask("sign-in", None, name="admin", password=PASSWORD[:-1])
+    service.ask("sign-in", None, name="nobody", password=PASSWORD)
+    service.ask("state")
+    assert len(those()) == before
+    service.ask("sign-in", None, address="2001:db8::9", name="admin", password=PASSWORD)
+    service.ask("sign-in", None, name="viewer", password=PASSWORD)
+    assert those()[before:] == [("admin", "2001:db8::9"), ("viewer", "10.10.10.9")]
+
+
+def test_only_admins_see_who_signed_in(service):
+    log = timeline.Log(service.changes.kept / "events/a.jsonl")
+    log.add(*({"n": n, "at": n, "kind": k, "name": "sam"} for n, k in enumerate(("signed-in", "account-new"), 1)))
+    kinds = {who: {e["kind"] for e in service.ask("timeline", who)["ok"]["events"]} for who in ("admin", "viewer")}
+    assert "signed-in" in kinds["admin"]
+    assert kinds["viewer"] == kinds["admin"] - {"signed-in"}
+
+
+@pytest.mark.parametrize(("few", "many"), [("account-new", "signed-in"), ("signed-in", "wrong-passwords")])
+def test_sign_ins_and_other_notes_do_not_push_each_other_out(tmp_path, few, many):
+    for n in range(accounts.MOST_NOTES + 9):
+        accounts.note(tmp_path, n, many, name=f"n{n}")
+    accounts.note(tmp_path, 1000, few, name="sam")
+    for n in range(accounts.MOST_NOTES + 9):
+        accounts.note(tmp_path, 2000 + n, many, name=f"m{n}")
+    kept = accounts.notes(tmp_path)
+    assert [n["name"] for n in kept if n["kind"] == few] == ["sam"]
+    assert [n["at"] for n in kept if n["kind"] == many] == [2009 + n for n in range(accounts.MOST_NOTES)]
 
 
 def test_notes_have_different_times_and_an_end(tmp_path):

@@ -33,7 +33,7 @@ On after the installation, over HTTPS. The page runs on both routers, and the ga
 - **An admin** can do everything. That includes full control of the routers: an admin can add an SSH key and then sign in as root, see
   ["SSH for people"](remote-access.md#ssh-for-people).
 - **A viewer** can look at the pages and change their own password and second factor, but not change settings, hand over, download a
-  backup or see the list of accounts.
+  backup, or see the list of accounts and who signed in.
 - **First sign-in:** the install script prints a one-time password. With it, you can only choose a password of your own. Any password of up to
   1,000 characters is accepted.
 - **Forgotten password:** `routemox account NAME` in the container of the active router prints a new one-time password.
@@ -132,6 +132,7 @@ prints it in the container.
 | Device that tried to reach a known attacker | Within about 30 seconds, at most once a day for each device |
 | Device blocked or allowed again | At once, with the account that did it. The end of a pause is not written down |
 | Accounts of the web page | Who made or removed one, gave a one-time password, or turned two-factor sign-in on or off. Also many wrong passwords or codes |
+| Sign-in to the web page | At once, with the account and the address of the device. Through Tailscale or an SSH tunnel, the router does not see that address, and behind a reverse proxy it is the proxy's. Only admins see these events |
 | Update | A minute after the last change of a package, also if you updated by hand |
 | Change of settings | Once confirmed |
 
@@ -155,7 +156,7 @@ You choose it with `email.alerts.events`, in the groups of the timeline:
 - **By default:** failovers, outages, starts and stops of routers, faults, devices that tried to reach a known attacker, and what happens to
   accounts, including many wrong passwords or codes.
 - **If you choose them:** maintenance, updates and new devices.
-- **Never:** devices that come back or leave, blocked devices, and changes of the settings.
+- **Never:** sign-ins, devices that come back or leave, blocked devices, and changes of the settings.
 
 ### How it is sent
 

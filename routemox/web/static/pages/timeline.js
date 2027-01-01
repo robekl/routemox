@@ -37,7 +37,7 @@ export async function timeline(place, state) {
   const list = h("div", { class: "days", tabindex: "-1" }), title = h("summary", {}), said = h("p", { class: "unseen", role: "status" });
   const more = button("Show older", async () => { most += 2 * STEP; await load(true); if (older.hidden) list.focus(); }), older = h("div", { class: "buttons" }, more);
   const pick = (name, control, event = "change") => { control.addEventListener(event, () => { filter[name] = control.value; begin(); }); return control; };
-  const groups = Object.entries(GROUPS).map(([group, name]) => {
+  const groups = Object.entries(GROUPS).filter(([group]) => group !== "login" || state.account?.role === "admin").map(([group, name]) => { // only an admin gets the sign-ins
     const one = check(true, { "data-group": group }), own = id("group");
     one.id = own;
     one.addEventListener("change", () => { filter.off = filter.off.filter((g) => g !== group).concat(one.checked ? [] : [group]); begin(); });

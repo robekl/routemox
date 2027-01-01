@@ -240,7 +240,8 @@ def test_who_turns_it_on_and_off_is_written_down(service):
     service.ask("remove-second", name="viewer", password=PASSWORD)
     secret, _ = turn_on(service)
     service.ask("second-off", password=PASSWORD, code=now_code(service, secret))
-    found = [(n["kind"], n["name"], n["by"]) for n in accounts.notes(service.changes.running)]
+    notes = [n for n in accounts.notes(service.changes.running) if n["kind"] != "signed-in"]
+    found = [(n["kind"], n["name"], n["by"]) for n in notes]
     assert found == [
         ("second-on", "viewer", "viewer"),
         ("second-off", "viewer", "admin"),

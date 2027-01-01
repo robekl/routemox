@@ -182,5 +182,5 @@ export const EFFECTS = {
 
 // ---- the timeline
 
-export const GROUPS = { failover: "Failovers", internet: "Internet", router: "Routers", fault: "Faults", update: "Updates", maintenance: "Maintenance", device: "Devices", attacker: "Known attackers", block: "Blocked devices", account: "Sign-in", settings: "Settings" };
+export const GROUPS = { failover: "Failovers", internet: "Internet", router: "Routers", fault: "Faults", update: "Updates", maintenance: "Maintenance", device: "Devices", attacker: "Known attackers", block: "Blocked devices", account: "Accounts", login: "Sign-ins", settings: "Settings" };
 export const FROM_JOB = { change: "Trying the change", undo: "Trying to undo it", back: "Trying the older settings", restore: "Trying the restored settings", cancel: "Going back", "hand-over": "Handing over", maintenance: "Changing maintenance mode", restart: "Restarting" };

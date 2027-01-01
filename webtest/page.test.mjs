@@ -508,6 +508,10 @@ test("every event has a line of its own", async () => {
   assert.equal(place.querySelectorAll("ol li").length, 3);
   assert.ok(place.querySelectorAll("[data-group]").length > 0); // the filters
   stop();
+  for (const role of ["admin", "viewer"]) { // only an admin gets the sign-ins
+    (await timeline(place, { account: { role }, routers: { a: {} }, events: "1", newest: "1" }))();
+    assert.equal(place.querySelectorAll("[data-group='login']").length, role === "admin" ? 1 : 0);
+  }
   place.remove();
 });
 

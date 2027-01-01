@@ -14,7 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt  # the layout test runs the web program
-      - run: TZ=America/Chicago node --test webtest/*.test.mjs
+      - run: make lint page
       - run: sudo modprobe -a sch_cake ifb act_mirred macvlan || true
       # Privileged, because loading firewall rules and making network cards needs it. The machine is thrown away.
       - run: >-

@@ -34,7 +34,7 @@ queries to servers on the internet go to the router instead.
 | Every network | DHCP, DNS, NTP and ping, and WireGuard's port while WireGuard is on |
 | Networks that you choose | The web page, the email relay and SSH, and mDNS for device discovery |
 | Devices that you list | Requests for automatic port mapping |
-| The internet | Answers of the provider's DHCP and DHCPv6 servers, WireGuard's port while WireGuard is on, and ping only with `answer_ping`, up to 10 a second |
+| The internet | Answers of the provider's DHCP and DHCPv6 servers, WireGuard's port while WireGuard is on, and ping only with `answer_ping`, up to 10 new pings a second |
 | The other router, on your networks | VRRP. While [Tailscale](remote-access.md#tailscale) is on, also the web page and SSH, at the gateway address of the first network that may open the web page |
 | The other router, on the sync link | SSH, the sync of leases and connection states, the report of each second, and ping |
 | Every network card | The ICMPv6 messages that IPv6 depends on: neighbor discovery, router discovery and multicast group membership (MLD) |

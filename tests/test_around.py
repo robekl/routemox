@@ -415,3 +415,12 @@ def test_a_host_with_one_network_port_works_in_every_setup():
         assert {p.wan for p in answers.places} == {plan.Plug("vmbr0", 900)}
         assert [p for p in plan.problems(answers, hosts.facts) if p.stops] == []
         assert 900 in answers.site["reserved_vlans"]
+
+
+def test_of_several_addresses_the_one_that_no_router_needs_is_suggested():
+    """An access point with an address of its own, and one that it shares with others."""
+    ask = network(a192_168_1_3=PRINTER, a192_168_1_242=PRINTER)
+    lines = around.listing(WAY_OUT, (), ask, lambda _: "")
+    devices, wrong = around.read("\n".join(lines))
+    assert [(d.mac, d.address) for d in devices] == [(PRINTER, "192.168.1.242")] and wrong == []
+    assert any(line.startswith("#") and "192.168.1.3" in line and "192.168.1.242" in line for line in lines)

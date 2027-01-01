@@ -73,15 +73,22 @@ def listing(way_out, guests=(), ask=apart.ask, name_of=name_of):
     order = sorted(found, key=ipaddress.ip_address)
     with ThreadPoolExecutor(AT_ONCE) as pool:
         names = list(pool.map(name_of, order))
-        first = {mac: a for a, mac in reversed([(a, found[a]) for a in order])}  # a device can have several addresses
+    # A device can have several addresses: its own, and one that is set on it, such as the shared one of access points.
+    # That is often near the gateway, where the routers will be. So another one is suggested if there is one
+    several, needed = {}, {str(a) for a in list(network.hosts())[:3]}
+    for a in sorted(order, key=lambda a: a in needed):
+        several.setdefault(found[a], []).append(a)
+    first = {mac: all[0] for mac, all in several.items()}
 
     def counts(a):
         return first[found[a]] == a and (found[a] in guests or not changes_its_mac(found[a]))
 
-    lines = [
-        f"{'' if counts(a) else '# '}{clean(name) or '-':<{settings.LONGEST_NAME}} {found[a]}  {a}"
-        for a, name in zip(order, names, strict=True)
-    ]
+    lines = []
+    for a, name in zip(order, names, strict=True):
+        if first[found[a]] == a and len(several[found[a]]) > 1:
+            them = ", ".join(several[found[a]])
+            lines.append(f"# The next device has several addresses: {them}. Keep the one that it got by DHCP.")
+        lines.append(f"{'' if counts(a) else '# '}{clean(name) or '-':<{settings.LONGEST_NAME}} {found[a]}  {a}")
     return [
         "# Devices that should keep their address: servers, printers, cameras, and what a port forward leads to.",
         "# Remove the lines of all others: they get an address by themselves.",

@@ -53,6 +53,10 @@ a MAC address, and an IPv4 address if the device should keep it. The first other
 
 A device whose address is set on the device itself keeps it anyway. It still belongs on the list, so that no other device gets that address.
 
+A device with several addresses is marked in the list. An access point, for example, can have its own address and one that it shares with others. Keep the one that it got from
+DHCP. If you reserve the other one, the device gets that by DHCP too, and both are the same. The other one must lie
+outside the DHCP range, or some other device may get it.
+
 ## 4. Install, while the old router works
 
 ```sh

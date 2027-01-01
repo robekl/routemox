@@ -21,6 +21,7 @@ from routemox import (
     names,
     ondemand,
     public_keys,
+    release,
     timeline,
 )
 from routemox.generate.services import GUARD_SECONDS
@@ -128,6 +129,12 @@ def test_every_link_leads_somewhere(file):
 def test_every_document_is_linked_from_another_one():
     linked = {(f.parent / link.partition("#")[0]).resolve() for f in FILES for link in links(f.read_text())}
     assert {f.resolve() for f in FILES if f.name not in ("README.md", "SECURITY.md")} <= linked
+
+
+@pytest.mark.parametrize("name", ["README.md", "docs/install.md"])
+def test_the_guide_gets_the_release_and_not_what_is_being_worked_on(name):
+    asked = re.findall(r"git clone (.*)https://github.com/", (plan.SOURCE / name).read_text())
+    assert asked == [f"--branch {release.current()} "]
 
 
 def test_a_heading_becomes_the_anchor_that_github_makes():

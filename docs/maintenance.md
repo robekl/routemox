@@ -7,9 +7,12 @@ Updates, backups, a lost router, and moving one to another host.
 On the Proxmox host, in the folder you installed from:
 
 ```sh
-git pull
+git fetch --tags
+git checkout "$(git tag --sort=-version:refname | head -n 1)"
 ./install update
 ```
+
+The second line takes the newest release. To take another one, write its number there, such as `git checkout 13.2`. If you use the branch `main`, run `git pull` instead: it can be ahead of the newest release.
 
 ![The four steps: copy and check the new version, update the idle router, hand over to it, update the other one.](images/update.png)
 
@@ -101,8 +104,8 @@ and no traffic between your networks.
 `13.1` means: based on Debian 13, first release. The second part only goes up, so `13.10` comes after `13.9`. The first
 release for Debian 14 will be `14.1`.
 
-Between two releases, `git pull` can bring corrections that still have the number of the last one. `./install update` notices them all the
-same, because it compares the files.
+The branch `main` can be ahead of the last release and still have its number. To try what is there, use `git checkout main` and `git pull`. `./install update`
+notices the difference all the same, because it compares the files.
 
 ## Automatic backup
 

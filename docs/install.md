@@ -77,12 +77,15 @@ host's key.
 
 ## Install
 
-1. **Get Routemox** on a Proxmox host, as root. If `git` is missing, `apt install git` adds it.
+1. **Get Routemox** on a Proxmox host, as root. If `git` is missing, `apt update` and `apt install git` add it. Without a Proxmox subscription, `apt update`
+   ends with an error (401) about `enterprise.proxmox.com`. That does no harm here: git comes from Debian.
 
    ```sh
-   git clone https://github.com/robekl/routemox
+   git clone --branch 13.2 https://github.com/robekl/routemox
    cd routemox
    ```
+
+   This is the newest release. That git then speaks of a "detached HEAD" is right: the folder has exactly this release.
 
 2. **Look first, if you like.** This asks the questions of step 3, then lists every command and changes nothing:
 

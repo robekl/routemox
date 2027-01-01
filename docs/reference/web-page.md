@@ -35,18 +35,18 @@ On after the installation, over HTTPS. The page runs on both routers, and the ga
 - **A viewer** can look at the pages and change their own password and second factor, but not change settings, hand over, download a
   backup, or see the list of accounts and who signed in.
 - **First sign-in:** the install script prints a one-time password. With it, you can only choose a password of your own. Any password of up to
-  1,000 characters is accepted.
+  <!-- password -->1,000 characters is accepted.
 - **Forgotten password:** `routemox account NAME` in the container of the active router prints a new one-time password.
 - **Accounts can be changed only on the active router.** Otherwise a router that was off could bring back an account that someone removed.
   `routemox account NAME --anyway` works on the other router too.
 
 ### Signing in
 
-- **Sessions** end 12 hours after their last use, and 7 days after the sign-in at the latest. A failover signs nobody out. The cookie is out
+- **Sessions** end <!-- session_hours -->12 hours after their last use, and <!-- session_days -->7 days after the sign-in at the latest. A failover signs nobody out. The cookie is out
   of reach for scripts and other sites.
 - **Ending sessions:** a new password ends all sessions of the account, and so does signing out on the active router. Signing out on the
   idle router ends only the session in this browser.
-- **Wrong passwords:** after 5 for one name from one device within a minute, this device must wait for up to a minute before it can try this
+- **Wrong passwords:** after <!-- tries -->5 for one name from one device within a minute, this device must wait for up to a minute before it can try this
   name again. Other devices can still sign in.
 - **Limits for everyone:** the router limits how often each device, and all devices together, can try to sign in. So several devices that
   try all the time can keep others from signing in. Open sessions go on.
@@ -60,10 +60,10 @@ Off after install. Each person can turn it on for their own account, on the page
 6-digit code from an authenticator app (TOTP, RFC 6238).
 
 - **Setting it up** needs HTTPS, the password and a first code. Both routers must have the same version and hear each other. The page shows
-  the secret and then 10 recovery codes, each only once.
+  the secret and then <!-- recovery_codes -->10 recovery codes, each only once.
 - **Which codes count:** the current one, the one before and the next one, because clocks differ. Each counts once.
-- **Wrong codes** count for the account, from whatever device. After 5 in a row, each try waits longer, from 1 minute up to 1 hour, and the
-  timeline says so. After 50, only an admin or the command line helps. Each router counts by itself, so there are at most 100 on both, the
+- **Wrong codes** count for the account, from whatever device. After <!-- free_codes -->5 in a row, each try waits longer, from 1 minute up to 1 hour, and the
+  timeline says so. After <!-- most_codes -->50, only an admin or the command line helps. Each router counts by itself, so there are at most 100 on both, the
   number that NIST SP 800-63B-4 allows. Only somebody who knows the password gets this far, so nobody else can lock an account.
 - **A recovery code** works once, and only on the active router.
 - **Turning it off** takes the password and a code. A new password does not turn it off.
@@ -181,7 +181,7 @@ You choose it with `email.alerts.events`, in the groups of the timeline:
   otherwise the first address that alerts go to.
 - **Events that belong together come in one mail,** <!-- alert_wait -->60 seconds after the router saw the first one. A router sends at most
   <!-- alerts_an_hour -->6 mails an hour. Later events go into the next mail.
-- **No out-of-office reply answers,** because the mail is marked `Auto-Submitted: auto-generated` (RFC 3834, section 5).
+- **Out-of-office replies that follow RFC 3834 do not answer,** because the mail is marked `Auto-Submitted: auto-generated` (section 5).
 - **"Send a test message"** shows the provider's answer. The router that shows the page sends it.
 
 ### When a mail cannot be sent

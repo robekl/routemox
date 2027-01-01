@@ -7,12 +7,12 @@ From Apple's Human Interface Guidelines and Mozilla's MDN Web Docs, read in Dece
 |---|---|
 | Apple, Dark Mode; MDN, `color-scheme`, `light-dark()` | The page follows the device's setting, without a switch of its own |
 | Apple, Accessibility, Color; MDN, Use of color | Contrast of at least 4.5:1. Nothing is shown by color alone |
-| Apple, Buttons | At least 44 points high, one prominent button, labels that begin with a verb. "Restart" is not marked as destructive: no data is lost |
+| Apple, Buttons | At least 44 points high, one prominent button in each card, because each card is a form of its own, labels that begin with a verb. "Restart" is not marked as destructive: no data is lost |
 | Apple, Disclosure controls; MDN, `details`, `summary` | "Advanced options" is closed at first. Its label is plain text, because some browsers ignore a heading there |
 | Apple, Focus and selection; MDN, `blur` | After "Use default", the focus goes to the control, or after a click or touch to the group around it |
 | Apple, Alerts; MDN, `dialog` | A question only before what cannot simply be taken back. Its button names the action |
 | Apple, Toggles; MDN, `fieldset` | Choices that are on or off by themselves are switches in a group |
-| Apple, Pull-down buttons, Pop-up buttons, Menus; MDN, popover | A menu needs at least three actions. Three dots: the action asks for more |
+| Apple, Pull-down buttons, Pop-up buttons, Menus; MDN, popover | A menu needs at least three actions. In the list of devices, each row has the same menu "Actions", also where fewer fit: then the eye finds it at the same place. Three dots: the action asks for more |
 | Apple, Text fields, Text views, Entering data; MDN, `textarea`, `inputmode`, `spellcheck` | Several names go into a text area, one in each line. Usual values are filled in, passwords never |
 | Apple, Password AutoFill; MDN, `autocomplete` | Password managers and phones can fill in passwords and codes |
 | Apple, Offering help, Popovers; MDN, popover, `position-area`, `position-try-fallbacks` | Help is one or two sentences in a popover, not in `title`, which touch, keyboards and screen readers cannot rely on |

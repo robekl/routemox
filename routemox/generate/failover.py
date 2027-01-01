@@ -81,7 +81,8 @@ def instance(name, interface, own_interface, vrrp_id, source, addresses, pair, f
     # nobody to take over, a DNS fault would otherwise cut off the internet and every network as well.
     check = ["  track_script {", "    health", "  }", "  track_file {", "    hold", "  }"] if pair else []
     # A router on its own has the highest priority, 255. keepalived then does not first listen for another router, which
-    # takes almost 4 seconds; "state MASTER" alone does not change that (measured).
+    # takes almost 4 seconds; "state MASTER" alone does not change that (measured). RFC 9568 (section 6.1) reserves 255
+    # for the router that owns the address, and that is what it is while there is no other one.
     start = (
         ["  state MASTER", "  priority 255"]
         if first

@@ -8,7 +8,8 @@ from routemox.machine import COMMAND
 
 SERVICE = "routemox-wireguard.service"
 FILE = "/etc/routemox/wireguard.conf"  # everything but the private key
-# 1500 less the 80 bytes that WireGuard adds over IPv6. Over IPv4 it adds 60 (wireguard.com, "Header / MTU sizes").
+# 1500 less the 80 bytes that WireGuard adds over IPv6. Over IPv4 it adds 60 (the WireGuard mailing list, December 2017,
+# "Header / MTU sizes for Wireguard")
 MTU = 1420
 ADDRESSES = "# addresses: "
 MSS = MTU - 60  # less the headers of IPv6 and TCP

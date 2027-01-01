@@ -6,7 +6,20 @@ import re
 
 import pytest
 
-from routemox import alerts, change, handover, history, live, mdns, names, ondemand, public_keys, timeline
+from routemox import (
+    accounts,
+    alerts,
+    change,
+    codes,
+    handover,
+    history,
+    live,
+    mdns,
+    names,
+    ondemand,
+    public_keys,
+    timeline,
+)
 from routemox.generate.services import GUARD_SECONDS
 from routemox.installer import __main__ as install
 from routemox.installer import plan
@@ -25,6 +38,13 @@ NUMBERS = {
     "mdns_packets": mdns.MOST_PACKETS,
     "memory_gb": plan.MEMORY_MB / 1024,
     "names_removed": names.MOST_REMOVED,
+    "password": accounts.LONGEST,
+    "session_hours": accounts.SESSION_SECONDS / 3600,
+    "session_days": accounts.LONGEST_SECONDS / 86400,
+    "tries": accounts.Tries.LIMIT,
+    "recovery_codes": codes.RECOVERY_CODES,
+    "free_codes": codes.Guard.FREE,
+    "most_codes": codes.Guard.MOST,
     "page_ends": ondemand.IDLE_SECONDS / 60,
     "online": live.ONLINE_SECONDS,
     "pause": handover.PAUSE_SECONDS,

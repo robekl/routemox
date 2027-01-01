@@ -92,7 +92,7 @@ then. It gives no date. What is not planned is not promised.
 ### Nothing private, nothing borrowed
 
 - **Nothing private:** no passwords, keys, real host names or addresses, and nothing about anyone's home. Examples use
-  addresses made for documentation.
+  addresses made for documentation. Only the guides for installing and switching also name `192.168.1.x`, because many homes have it.
 - **No code from GPL projects.** Routemox is MIT.
 - **Packages come from Debian.** The only exception is Tailscale, which Debian does not have: a router gets it from its maker, and
   only while it is turned on.

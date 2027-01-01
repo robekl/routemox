@@ -38,6 +38,7 @@ from routemox import (
 from routemox import wireguard as vpn
 from routemox.alerts import Alerts, Sender
 from routemox.change import Changes
+from routemox.faults import GAVE_UP
 from routemox.generate import services, wireguard
 from routemox.generate.common import HEARTBEAT_PORT, WAN, hostname
 from routemox.generate.failover import ALONE, ASIDE, HOLD_FILE, STAY
@@ -66,7 +67,6 @@ FREE_SECONDS = 5
 IN_VAIN_SECONDS = 20  # active again and giving up again takes about 10 seconds if nothing has changed
 UPDATE_ANYWAY_SECONDS = 14 * 86400
 DHCP = "kea-dhcp4-server"
-GAVE_UP = "inside-network"  # among the failed checks
 GOODBYE_SECONDS = 1
 ATTACKERS_SECONDS = 600
 BLOCKED_SECONDS = 5  # whoever blocks a device tells the other router and the firewall at once

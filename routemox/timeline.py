@@ -21,7 +21,7 @@ import re
 import threading
 from pathlib import Path
 
-from routemox import accounts, attackers, blocked, codes, release
+from routemox import accounts, attackers, blocked, codes, faults, release
 from routemox.event_text import text
 from routemox.generate.services import ORDERLY
 from routemox.handover import ACTIVE, FRESH_SECONDS
@@ -309,7 +309,7 @@ class Timeline:
         if partner:
             turning["leaving"] = turning["leaving"] or partner.get("leaving")
             if failed := partner.get("failed"):
-                turning["fault"] = {"why": "fault", "failed": what_failed(failed)}
+                turning["fault"] = {"why": "fault", "failed": faults.current({"failed": failed})}
         elif self.heard or now - self.first > FRESH_SECONDS:  # or this service has just started
             turning["silent"] = True
         if now - turning["at"] < SETTLE_SECONDS:
@@ -392,22 +392,19 @@ class Timeline:
 
     def faults(self, now, mine):
         """A fault that comes and goes is one fault, and it ends when it stays away."""
-        others = {"settings": "behind", "backup": "backup", "public-name": "public_name"}
-        others |= {"wireguard": "wireguard", "certificate": "certificate"}
-        more = [name for name, wrong in others.items() if mine.get(wrong)]
-        failed = [*what_failed(mine["failed"]), *more]
-        faults, found = self.state.setdefault("faults", {}), []
+        failed = faults.current(mine)
+        known, found = self.state.setdefault("faults", {}), []
         for name in failed:
-            fault = faults.setdefault(name, {"since": now, "told": False})
+            fault = known.setdefault(name, {"since": now, "told": False})
             fault["good"] = None
             if not fault["told"] and now - fault["since"] >= FAULT_SECONDS:
                 fault["told"] = True
                 found.append((fault["since"], "fault", {"what": name}))
-        for name in [n for n in faults if n not in failed]:
-            fault = faults[name]
+        for name in [n for n in known if n not in failed]:
+            fault = known[name]
             fault["good"] = good = fault.get("good") or now
             if not fault["told"] or now - good >= FIXED_SECONDS:
-                del faults[name]
+                del known[name]
                 if fault["told"]:
                     found.append((good, "fixed", {"what": name, "seconds": round(good - fault["since"])}))
         return found
@@ -553,11 +550,6 @@ def packages(run):
     if found and (version := release.known()):
         found["routemox"] = version
     return found
-
-
-def what_failed(failed):
-    """A router that gave up because of its inside cable stops its DHCP server itself."""
-    return ["inside-network"] if "inside-network" in failed else list(failed)
 
 
 class Recorder(threading.Thread):

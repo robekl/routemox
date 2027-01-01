@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from drill import TARGETS, pct
 from names import (
@@ -60,6 +61,12 @@ def inside(container, *command):
     return run(*pct("exec", container, *command))
 
 
+def at_once(work, *items):
+    """What `work` returns for each. A call of `pct` takes a second, and several together not longer."""
+    with ThreadPoolExecutor(8) as pool:
+        return list(pool.map(work, *items))
+
+
 @contextlib.contextmanager
 def alone():
     """Only one at a time changes something in the lab. BlockingIOError: another one does."""
@@ -72,17 +79,20 @@ def alone():
 
 
 def containers():
+    return [one for found in at_once(container, NAMES, NAMES.values()) for one in found]
+
+
+def container(number, name):
     wrong = []
-    for number, name in NAMES.items():
-        known, config = run(*pct("config", number))
-        if not known or f"hostname: {name}" not in config.splitlines():
-            wrong.append(
-                f"container {number} is not {name}: make the lab with lab/lab.py up, and the routers with ./install"
-            )
-        elif number in ROUTERS.values() and not in_the_lab(config):  # a real one has the same name
-            wrong.append(f"container {number} has a card outside the lab's networks: it is not the lab's router")
-        elif "running" not in run(*pct("status", number))[1]:
-            wrong.append(f"{name} is off: {' '.join(pct('start', number))}")
+    known, config = run(*pct("config", number))
+    if not known or f"hostname: {name}" not in config.splitlines():
+        wrong.append(
+            f"container {number} is not {name}: make the lab with lab/lab.py up, and the routers with ./install"
+        )
+    elif number in ROUTERS.values() and not in_the_lab(config):  # a real one has the same name
+        wrong.append(f"container {number} has a card outside the lab's networks: it is not the lab's router")
+    elif "running" not in run(*pct("status", number))[1]:
+        wrong.append(f"{name} is off: {' '.join(pct('start', number))}")
     return wrong
 
 
@@ -93,15 +103,17 @@ def in_the_lab(config):
 
 def provider():
     """As lab.py of this version sets it up, and not of an older one or as a test left it."""
+    texts = at_once(lambda path: inside(PROVIDER, "cat", path)[1], lab.PROVIDER_FILES)
+    states = at_once(lambda s: inside(PROVIDER, "systemctl", "is-active", s)[1].strip(), lab.PROVIDER_SERVICES)
     wrong = [
         f"the provider's {path} is not the one of this version"
-        for path, text in lab.PROVIDER_FILES.items()
-        if inside(PROVIDER, "cat", path)[1] != text
+        for (path, text), now in zip(lab.PROVIDER_FILES.items(), texts, strict=True)
+        if now != text
     ]
     wrong += [
         f"the provider's {service} does not run"
-        for service in lab.PROVIDER_SERVICES
-        if inside(PROVIDER, "systemctl", "is-active", service)[1].strip() != "active"
+        for service, state in zip(lab.PROVIDER_SERVICES, states, strict=True)
+        if state != "active"
     ]
     routes = json.loads(inside(PROVIDER, "ip", "-6", "-json", "route", "show")[1] or "[]")
     there = ipaddress.ip_address(lab.link_local(WAN_MAC))
@@ -113,17 +125,21 @@ def provider():
 
 
 def devices():
+    return [one for found in at_once(device, (HOME, GUEST), (HOME_NET, GUEST_NET)) for one in found]
+
+
+def device(number, net):
     wrong = []
-    for number, net in ((HOME, HOME_NET), (GUEST, GUEST_NET)):
-        cards = json.loads(inside(number, "ip", "-json", "address", "show", "dev", "eth0")[1] or "[{}]")
-        have = [a["local"] for a in cards[0].get("addr_info", []) if a.get("scope") == "global"]
-        if not any(a.startswith(f"{net}.") for a in have):
-            wrong.append(f"{NAMES[number]} has no IPv4 address of its network")
-        if not any(ipaddress.ip_address(a) in ipaddress.ip_network(lab.BLOCK) for a in have if ":" in a):
-            wrong.append(f"{NAMES[number]} has no IPv6 address of the provider's block")
-        for version, target in TARGETS.items():
-            if not inside(number, "ping", f"-{version}", "-c", "2", "-W", "2", "-q", target)[0]:
-                wrong.append(f"{NAMES[number]} does not reach the pretend internet over IPv{version}")
+    cards = json.loads(inside(number, "ip", "-json", "address", "show", "dev", "eth0")[1] or "[{}]")
+    have = [a["local"] for a in cards[0].get("addr_info", []) if a.get("scope") == "global"]
+    if not any(a.startswith(f"{net}.") for a in have):
+        wrong.append(f"{NAMES[number]} has no IPv4 address of its network")
+    if not any(ipaddress.ip_address(a) in ipaddress.ip_network(lab.BLOCK) for a in have if ":" in a):
+        wrong.append(f"{NAMES[number]} has no IPv6 address of the provider's block")
+    pings = at_once(lambda v: inside(number, "ping", f"-{v}", "-c", "2", "-W", "2", "-q", TARGETS[v])[0], TARGETS)
+    for version, answered in zip(TARGETS, pings, strict=True):
+        if not answered:
+            wrong.append(f"{NAMES[number]} does not reach the pretend internet over IPv{version}")
     return wrong
 
 
@@ -175,7 +191,7 @@ LOOKS = (containers, provider, routers, settings, devices)
 def problems():
     """Everything that is wrong. Without the containers, there is nothing else to look at."""
     found = containers()
-    return found or [one for look in LOOKS[1:] for one in look()]
+    return found or [one for wrong in at_once(lambda look: look(), LOOKS[1:]) for one in wrong]
 
 
 # ---- putting right

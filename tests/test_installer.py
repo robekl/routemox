@@ -1572,6 +1572,14 @@ def test_a_lan_bridge_for_one_network_only_is_pointed_out(aware):
     assert len(told) == (not aware) and not any(p.stops for p in told)
 
 
+@pytest.mark.parametrize("what", ["connect", "disconnect"])
+def test_going_back_names_the_same_hosts_as_connecting(what):
+    answers, _ = answered("3", "two")
+    hosts = FakeHosts()
+    hosts.facts["one"]["cluster"] = {}
+    assert connect_command(answers, hosts, what) == ("./install", what, "--host", "two")
+
+
 def test_bridges_and_cards_of_guests_are_not_taken_for_the_host_s(tmp_path, monkeypatch):
     """Proxmox makes one for each card of a guest that its firewall filters. It leads to the LAN through cards of the
     guest, and looks as if it led nowhere."""
@@ -1621,3 +1629,17 @@ def test_a_second_router_on_the_same_host_is_suggested_the_bridge_that_leads_now
     }
     answers = Questions(hosts, read=lambda _: "", say=lambda _: None).second("one", guest, site)
     assert [p.sync for p in answers.places] == [Plug("vmbr2")] * 2
+
+
+@pytest.mark.parametrize("in_use", [False, True])
+def test_the_way_back_is_printed_at_the_end_while_there_is_an_old_router(monkeypatch, capsys, in_use):
+    answers, facts = answered("1")
+    hosts = FakeHosts(**facts)
+    hosts.output = lambda _, command: "named yes" if command[0] == "sh" else "a-password"
+    monkeypatch.setattr(installer, "gather", lambda *_: answers)
+    monkeypatch.setattr(installer, "in_the_way", lambda *_: [])
+    monkeypatch.setattr(installer, "carry_out", lambda *_, **__: True)
+    monkeypatch.setattr(installer.plan, "in_use_already", lambda *_: in_use)
+    args = argparse.Namespace(devices=None, answers=None, dry_run=False, yes=True)
+    assert installer.install(args, hosts, None) == 0
+    assert ("./install disconnect" in capsys.readouterr().out) is not in_use

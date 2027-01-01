@@ -382,14 +382,20 @@ def install(args, hosts, questions):
     in_use = plan.in_use_already(hosts.facts)
     before = f"Leave router {first.router} on, and run" if in_use else "Turn off your old router, then run"
     print(f"\nInstalled, and not connected yet. {before}: {command}")
+    if not in_use:  # the guide on the internet cannot be opened then
+        back = shlex.join(connect_command(answers, hosts, "disconnect"))
+        print(f"To go back to your old router later: run {back}, plug the modem into the old router, and turn it on.")
+        print(
+            f"The guide is in this folder too, for when there is no internet access: {plan.SOURCE / 'docs/install.md'}"
+        )
     return 0
 
 
-def connect_command(answers, hosts):
+def connect_command(answers, hosts, what="connect"):
     """Names every host outside this cluster, because they cannot be found from here."""
     near = {hosts.here, *hosts.facts[hosts.here]["cluster"]}
     far = dict.fromkeys(p.host for p in answers.places if p.host not in near)
-    return ("./install", "connect", *(word for host in far for word in ("--host", host)))
+    return ("./install", what, *(word for host in far for word in ("--host", host)))
 
 
 def find(args, hosts):

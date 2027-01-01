@@ -189,7 +189,7 @@ On the web page:
   `pct exec NUMBER -- /usr/local/sbin/routemox account admin --no-code` does. The password stays.
 - **Which router is active, and what fails:** `pct exec NUMBER -- /usr/local/sbin/routemox status`. The line that starts with
   `{"status"` is about the router in this container, and the line that starts with `{"partner"` is about the other one. The
-  active router has the `role` `MASTER`.
+  active router has the `role` `MASTER`. Before `./install connect`, `connected` is `false` and the `role` is `FAULT`: that is right then.
 - **What happened on a router:** `pct exec NUMBER -- /usr/local/sbin/routemox timeline`.
 
 ## What it changes on the Proxmox host

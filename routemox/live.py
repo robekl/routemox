@@ -42,7 +42,7 @@ from routemox.alerts import Alerts, Sender
 from routemox.change import Changes
 from routemox.faults import GAVE_UP
 from routemox.generate import services, wireguard
-from routemox.generate.common import HEARTBEAT_PORT, WAN, hostname
+from routemox.generate.common import HEARTBEAT_PORT, INSIDE, WAN, hostname
 from routemox.generate.failover import ALONE, ASIDE, HOLD_FILE, STAY
 from routemox.machine import COMMAND, container, read_json, run, write
 from routemox.names import Names
@@ -53,6 +53,7 @@ KEPT = Path("/var/lib/routemox")  # survives a restart
 UNSAVED = "unsaved"  # the folder in RUN for what a full disk did not take
 SITE = Path("/etc/routemox/site.yaml")
 SHAPING = Path("/etc/routemox/shaping.tc")
+CARDS = Path("/sys/class/net")
 RADVD = Path("/etc/radvd.conf")
 ACTIVE = handover.ACTIVE
 IP_FREEBIND = 15  # <linux/in.h>; Python has no name for it. Listen even before the address is there.
@@ -789,6 +790,7 @@ class Watch:
             "pair": self.site.pair,
             "role": role,
             "failed": health.failures({"firewall": health.firewall, "dhcp": health.dhcp, "dns": self.dns}),
+            "connected": connected(),
             "internet": active and self.pings.there(),
             "route": route,
             "prefixes": self.ipv6(active, now) if self.site.ipv6_networks else {},
@@ -928,6 +930,15 @@ def safe_to_update(site, now):
         since = int(now)
         remember("updates-wait-since", f"{since} {fact['n'] if fact['router'] else ''}".strip())
     return now - int(since) >= UPDATE_ANYWAY_SECONDS
+
+
+def connected(cards=CARDS):
+    """Is the card for the inside networks plugged in? Not before `./install connect`. Then the role is FAULT, and that
+    is as it should be."""
+    try:
+        return (cards / INSIDE / "carrier").read_text().strip() == "1"
+    except OSError:  # a card that is off says nothing
+        return False
 
 
 def connection_counts(text):

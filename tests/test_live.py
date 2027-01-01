@@ -491,6 +491,7 @@ def test_every_step_looks_after_the_attackers_and_tells_which_lists_are_here(raw
 
     def look(mine, now):
         assert mine["attackers"] == "the id" and mine["forced"] == "chosen"
+        assert mine["connected"] is False  # no such card here
         assert set(change.LATER) <= set(mine["knows"])  # or the other router leaves these files out of the comparison
         raise Stop
 
@@ -862,3 +863,11 @@ def test_only_the_active_router_with_shaping_has_queues_to_look_at(site):
         for active in (True, False):
             looks[enabled, active] = live.queues_of(active, shaped) is live.metrics.queues
     assert looks == {(True, True): True, (True, False): False, (False, True): False, (False, False): False}
+
+
+@pytest.mark.parametrize("carrier, there", [("1\n", True), ("0\n", False), (None, False)])
+def test_a_router_says_whether_it_is_connected_yet(tmp_path, carrier, there):
+    (tmp_path / "inside").mkdir()
+    if carrier:
+        (tmp_path / "inside/carrier").write_text(carrier)
+    assert live.connected(tmp_path) is there

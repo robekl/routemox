@@ -90,6 +90,7 @@ backup:
   user: routemox
   folder: routemox  # below the user's home folder
   host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB
+logs: {enabled: true, server: logs.home.arpa, leave_out: [kea-dhcp4]}
 web_page:
   https: {enabled: true, certificate: built-in}
   http: {enabled: false}
@@ -113,7 +114,7 @@ email:
 
 The tables below explain the connection, the networks, the reservations and the time. Most other settings are explained with their function:
 [firewall](firewall.md), [DNS, NTP interception and device discovery](dns.md), [remote access](remote-access.md),
-[web page and email alerts](web-page.md).
+[web page and email alerts](web-page.md), [logs](monitoring.md#logs-to-a-syslog-server).
 
 ### Internet connection
 
@@ -302,6 +303,7 @@ what is under "Advanced options" on the web page. "On" and "Off" stand for one s
 | WireGuard | Off; what its devices may reach and use, and the devices | UDP port, third octet |
 | Tailscale | Off; a sign-in for each router | Name of the Tailscale Service |
 | Dynamic DNS | Off; the name, the DNS provider and its token, and the IPv6 address too | – |
+| Logs to a syslog server | Off; the server, and its certificate | Port, protocol, lowest level, programs left out, how messages are separated |
 | Automatic backup | Off; host and user, and the other machine's fingerprint | Port, folder |
 
 Rules for all functions, also for new ones:

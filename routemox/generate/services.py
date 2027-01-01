@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass
 
-from routemox import mdns
+from routemox import logs, mdns
 from routemox.generate.common import GATEWAY_LINK_LOCAL, HEADER, WAN, hostname, lines, link_local
 from routemox.machine import COMMAND
 from routemox.ondemand import CONTROL_SOCKET, MONITOR_SOCKET, WEB_SOCKET
@@ -27,6 +27,7 @@ def files(settings, router):
         "/etc/systemd/system/routemox-monitor.service": MONITOR_UNIT,
         "/etc/systemd/system/routemox-guard.service": GUARD_UNIT,
         "/etc/systemd/system/routemox-mdns.service": MDNS_UNIT,
+        f"/etc/systemd/system/{logs.UNIT}.service": LOGS_UNIT,
         "/etc/apt/apt.conf.d/90routemox": UPDATES,
         "/etc/systemd/system/apt-daily-upgrade.timer.d/routemox.conf": updates(router),
         "/etc/systemd/system/apt-daily-upgrade.service.d/routemox.conf": UPDATE_ONLY_IF_SAFE,
@@ -43,6 +44,8 @@ def files(settings, router):
         result["/etc/radvd.conf"] = radvd(settings)
     if settings.port_mapping.enabled:
         result |= mapping(settings)
+    if settings.logs:
+        result[str(logs.CONFIG)] = json.dumps(sending(settings, router), indent=2) + "\n"
     if settings.mdns.enabled:
         result[str(mdns.CONFIG)] = json.dumps(passing(settings, router), indent=2) + "\n"
     return result
@@ -473,6 +476,37 @@ def passing(settings, router):
             if e.source in chosen and e.target.network in chosen
         ],
     }
+
+
+# ---- logs
+
+# It reads what everything on the router writes, and talks to another machine, so it may do nothing else.
+LOGS_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: sends the journal to a syslog server",
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.logs",
+    *PYTHON,
+    "DynamicUser=yes",
+    "SupplementaryGroups=systemd-journal",
+    f"StateDirectory={logs.UNIT}",
+    f"RuntimeDirectory={logs.UNIT}",
+    "CapabilityBoundingSet=",
+    "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+    "ProtectHome=yes",
+    "ProtectKernelTunables=yes",
+    "ProtectControlGroups=yes",
+    "",
+    "[Install]",
+    "WantedBy=multi-user.target",
+)
+
+
+def sending(settings, router):
+    """What logs.py must know. host: how the server tells the two routers apart"""
+    return {**vars(settings.logs), "host": f"{hostname(router)}.{settings.domain}"}
 
 
 # ---- updates

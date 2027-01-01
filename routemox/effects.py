@@ -19,11 +19,11 @@ STEPS = (
     (r"systemctl restart miniupnpd", "restart-mapping"),
     (r"systemctl restart --no-block \S*tailscale\S*", "restart-tailscale"),
     # measured: no packet is lost, and open connections go on (docs/reference/measurements.md)
-    (r"systemctl (reload|start|daemon-reload|enable|disable|stop|restart routemox-(mdns|ssh\.socket))\b.*", None),
+    (r"systemctl (reload|start|daemon-reload|enable|disable|stop|restart routemox-(mdns|logs|ssh\.socket))\b.*", None),
     (r"(TEST|sysctl|nft|tc|conntrackd|unbound-control|ip link delete|networkctl reload)\b.*", None),
     (
         r"ACTION (note-attackers|load-attackers|load-blocked|wait-for-networks|stay-active|remove-old-files|"
-        r"stop-tailscale|stop-shaping|reload-dhcp)",
+        r"stop-tailscale|stop-shaping|reload-dhcp|forget-logs)",
         None,
     ),
 )
@@ -36,6 +36,7 @@ OFF = (
     ("mapping-off", lambda s: s.port_mapping.enabled),
     ("mail-off", lambda s: s.email),
     ("discovery-off", lambda s: s.mdns.enabled),
+    ("logs-off", lambda s: s.logs is not None),
     ("vpn-off", lambda s: s.vpn is not None),
 )
 OFF_HERE = (
@@ -62,7 +63,7 @@ ORDER = (
         "ssh-closed",
     ),
     *("other-addresses", "other-vlan", "network-gone", "no-internet", "no-ipv6", "certificate"),
-    *("mapping-off", "mail-off", "mail-closed", "discovery-off"),
+    *("mapping-off", "mail-off", "mail-closed", "discovery-off", "logs-off"),
     *("restart-dns", "restart-dhcp", "restart-sync", "restart-mapping", "restart-tailscale", "restart-ntp"),
 )
 

@@ -11,6 +11,7 @@ OTHERS = {
     "public-name": "public_name",
     "wireguard": "wireguard",
     "certificate": "certificate",
+    "logs": "logs",
 }
 ALL = (*CHECKS, GAVE_UP, *OTHERS)
 

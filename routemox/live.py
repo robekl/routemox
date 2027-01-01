@@ -25,6 +25,7 @@ from routemox import (
     handover,
     health,
     link,
+    logs,
     maintenance,
     metrics,
     offsite,
@@ -74,6 +75,8 @@ BLOCKED_SECONDS = 5  # whoever blocks a device tells the other router and the fi
 BLOCKED_AGAIN_SECONDS = 60
 CHOSEN_SECONDS = 60  # see `chosen`
 CERTIFICATE_SECONDS = 60  # how often it is looked at whether it is time to renew it
+LOGS_SECONDS = 60  # without a word from logs.py. It writes every 5, but a connection can take longer
+LOGS_FAULT_SECONDS = 900
 VPN_SECONDS = 10  # how often it is looked at whether WireGuard is as the settings say
 NAME_SECONDS = 15  # how often the public address is looked at
 NAME_LIMIT_SECONDS = 120  # the longest that telling it to the provider may take
@@ -267,6 +270,7 @@ class Watch:
         self.private_since = None
         self.vpn_wrong, self.vpn_again = 0, 0  # looks in a row at which it was not right
         self.certificate_problem, self.certificate_again = None, 0
+        self.logs_silent_since = None
         self.name_problem = None  # why the public name does not lead here
         self.blocked_due = {}  # {what is to be done about blocked devices: when}
         self.stale, self.stale_at = [], 0
@@ -653,6 +657,23 @@ class Watch:
             if ready and acme.due(state, now):
                 start("renew-certificate", seconds=2 * acme.ISSUE_SECONDS)
 
+    def sending_logs(self, now):
+        """How it goes, for the page, and a fault if it has not worked for a while: a server at home restarts too. The
+        program itself tries again and again."""
+        if not self.site.logs:
+            return {}
+        about = logs.heard(logs.STATE)
+        if about and 0 <= now - about["at"] <= LOGS_SECONDS:
+            self.logs_silent_since = None
+        else:
+            self.logs_silent_since = since = self.logs_silent_since or now
+            if now - since < LOGS_SECONDS:  # it has just been turned on
+                return {"sending": None, "logs": None}
+            about = {"problem": "not-running", "said": "", "since": since, "sent": None}
+        lasting = about["problem"] and now - about["since"] >= LOGS_FAULT_SECONDS
+        known = {part: about[part] for part in ("problem", "said", "since", "sent")}
+        return {"sending": known, "logs": about["problem"] if lasting else None}
+
     def look_after_name(self, mine, now):
         """The public name leads to the address that the active router has now."""
         if not self.site.public_name.update or mine["role"] != ACTIVE or mine["unconfirmed"]:
@@ -789,6 +810,7 @@ class Watch:
             "public_name": self.name_problem,
             "wireguard": self.look_after_vpn(active, now),
             "certificate": self.certificate_problem,
+            **self.sending_logs(now),
             "blocked": blocked.identity(blocked.saved(KEPT, RUN, now)),
             "held": fact["router"] == self.router,
             "back": wants_back(now),

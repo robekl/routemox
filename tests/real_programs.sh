@@ -399,7 +399,7 @@ load() { # settings, router
   check "$label networkd" networkd_accepts
   check "$label units" systemd-analyze verify --man=no chrony.service ssh.socket routemox-control.socket \
     routemox-web.socket routemox-control.service routemox-web.service routemox-watch.service routemox-mdns.service \
-    routemox-monitor.socket routemox-monitor.service \
+    routemox-monitor.socket routemox-monitor.service routemox-logs.service \
     systemd-networkd-wait-online.service unattended-upgrades.service routemox-tailscale.service
   if [ -f "$out/etc/apt/preferences.d/routemox-tailscale" ]; then
     check "$label only Tailscale comes from its source" only_tailscale

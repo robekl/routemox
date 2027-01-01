@@ -24,6 +24,7 @@ From Apple's Human Interface Guidelines and Mozilla's MDN Web Docs, read in Dece
 | MDN, Advanced form styling | `select` with `appearance: none`: Safari on a Mac makes its own much less high |
 | MDN, `input type="email"` | One field for several addresses, which the router checks too |
 | Apple, Writing, Alerts; MDN, `status` role (January 2027) | The list of monitoring keys says what it means that it is empty. A new key is shown once, in a dialog with a single button, which stays open when the session ends |
+| Apple, Writing, Feedback, Alerts; MDN, `status` role (January 2027) | The certificate that a syslog server shows is kept apart from the one in use, until a button says that it is the same. What each router says about sending its logs changes in place |
 | MDN, `aria-describedby`, `wrap`, `overflow-wrap` | "Changed" is read out with the control. A long SSH fingerprint breaks at the edge of a phone's screen |
 
 Where the guidelines say nothing, or something else fits better:

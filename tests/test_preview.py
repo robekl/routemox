@@ -147,7 +147,13 @@ def test_every_step_that_there_can_be_is_known():
     for node in ast.walk(tree):
         if isinstance(node, ast.Tuple) and node.elts and isinstance(node.elts[0], ast.Constant):
             if node.elts[0].value in kinds:
-                values = {"SERVICE": apply.tailscale.SERVICE, "WAN": apply.WAN, "name": "x", "moved": "x"}
+                values = {
+                    "SERVICE": apply.tailscale.SERVICE,
+                    "WAN": apply.WAN,
+                    "UNIT": apply.logs.UNIT,
+                    "name": "x",
+                    "moved": "x",
+                }
 
                 def words(part, values=values):
                     if isinstance(part, ast.Constant):

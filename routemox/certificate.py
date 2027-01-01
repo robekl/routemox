@@ -1,6 +1,7 @@
 """Check a certificate and key before the web page uses them. Everything is read by openssl."""
 
 import datetime
+import hashlib
 import re
 import ssl
 import subprocess
@@ -45,6 +46,11 @@ def describe(certificate):
     )
     names = re.findall(r"(?:DNS|IP Address):([^,\s]+)", out)
     return {"names": names, "since": since, "until": until, "subject": found["subject"], "issuer": found["issuer"]}
+
+
+def fingerprint(certificate):
+    """SHA-256 of the first one, as `openssl x509 -fingerprint -sha256` shows it"""
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(PEM.search(certificate)[0])).digest().hex(":").upper()
 
 
 def check(certificate, key, now):

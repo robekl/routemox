@@ -9,8 +9,8 @@ import { advanced, marks } from "../routemox/web/static/advanced.js";
 import { graph } from "../routemox/web/static/graph.js";
 import { internet } from "../routemox/web/static/pages/internet.js";
 import { overview } from "../routemox/web/static/pages/overview.js";
-import { monitoringKeys } from "../routemox/web/static/pages/keys.js";
 import { card } from "../routemox/web/static/pages/list.js";
+import { keys, monitoring } from "../routemox/web/static/pages/monitoring.js";
 import { ports } from "../routemox/web/static/pages/ports.js";
 import { days, timeline, wanted } from "../routemox/web/static/pages/timeline.js";
 import { ask, check, closeDialogs, dialog, field, h, input, select } from "../routemox/web/static/ui.js";
@@ -155,7 +155,7 @@ test("a key for monitoring is shown once, and a removed one is asked about first
   answers["key-new"] = ({ name, password }) => (password ? { ok: `key-of-${name}` } : { refused: [{ code: "password-first", text: "x", final: true }] });
   answers["key-remove"] = { ok: null };
   location.protocol = "https:";
-  const place = monitoringKeys(), sent = (action) => asked.slice(mine).filter(([a]) => a === action).map(([, given]) => given), mine = asked.length;
+  const place = keys(), sent = (action) => asked.slice(mine).filter(([a]) => a === action).map(([, given]) => given), mine = asked.length;
   document.body.append(place);
   await settle();
   assert.equal(place.querySelectorAll("[data-remove-key]").length, 1);
@@ -186,7 +186,7 @@ test("a key for monitoring is shown once, and a removed one is asked about first
 test("over HTTP, no key can be added", async () => {
   answers.keys = { ok: [] };
   location.protocol = "http:";
-  const place = monitoringKeys();
+  const place = keys();
   await settle();
   assert.equal(place.querySelector("[data-add-key]"), null);
   assert.ok(place.querySelector("[data-needs-https]"));
@@ -197,7 +197,8 @@ test("only an admin sees the keys for monitoring", async () => {
   answers.people = answers.keys = { ok: [] };
   for (const role of ["admin", "viewer"]) {
     const place = h("div", {}), mine = asked.length;
-    await access(place, { account: { name: "me", role } });
+    const stop = await monitoring(place, { account: { name: "me", role }, routers: {} });
+    stop();
     assert.equal(place.querySelectorAll("[data-monitoring]").length, role === "admin" ? 1 : 0);
     assert.equal(asked.slice(mine).some(([action]) => action === "keys"), role === "admin");
   }
@@ -646,6 +647,16 @@ test("a point without a value can be read with the arrow keys", () => {
     assert.equal(plot.querySelectorAll(".cross").length, 1);
     assert.equal(plot.querySelectorAll(".dot").length, 0);
   }
+});
+
+test("the overview is not built anew each time a router sends its logs", () => {
+  const place = h("div", {}), router = { answers: true, failed: [], leases: "hot-standby", copied: 1, internet: true };
+  const state = (sent) => ({ account: { role: "admin" }, router: "a", active: true, handover: [], job: {}, routers: { a: { ...router, role: "MASTER", sending: { problem: null, since: 5, sent } }, b: { ...router, role: "BACKUP" } } });
+  const stop = overview(place, state(6)), before = place.querySelectorAll("button");
+  document.dispatchEvent(Object.assign(new Event("state"), { detail: state(7) }));
+  assert.ok(before.length);
+  assert.ok(place.querySelectorAll("button").every((b, i) => b === before[i])); // or the keyboard focus is lost
+  stop();
 });
 
 test("the overview says which router cannot send alerts, also for a reason that it does not know", () => {

@@ -6,13 +6,14 @@ import { access } from "../routemox/web/static/pages/access.js";
 import { devices } from "../routemox/web/static/pages/devices.js";
 import { history } from "../routemox/web/static/pages/history.js";
 import { internet } from "../routemox/web/static/pages/internet.js";
+import { monitoring } from "../routemox/web/static/pages/monitoring.js";
 import { networks } from "../routemox/web/static/pages/networks.js";
 import { ports } from "../routemox/web/static/pages/ports.js";
 import { services } from "../routemox/web/static/pages/services.js";
 import { fill, place } from "../routemox/web/static/model.js";
 import { closeDialogs, h } from "../routemox/web/static/ui.js";
 
-const PAGES = { access, devices, history, internet, networks, ports, services };
+const PAGES = { access, devices, history, internet, monitoring, networks, ports, services };
 // Every setting has another value than its default, so one that a form forgets is noticed.
 const settings = {
   routers: 1, domain: "lan.example", inside_addresses: "10.20.0.0/16", sync_addresses: "10.254.0.0/30", reserved_vlans: [7], ipv6_local_prefix: "fd12:3456:789a::/48",
@@ -35,6 +36,7 @@ const settings = {
   wireguard: { enabled: true, port: 51821, third_octet: 77, internet: false, can_reach: ["home"], web_page: true, ssh: true, devices: [{ name: "tablet", public_key: "k1", host: 2, everything: false }] },
   dns_provider: { service: "cloudflare" }, public_name: { name: "home.example.com", update: true, ipv6: true },
   backup: { enabled: true, host: "nas.example.com", port: 2222, user: "keeper", folder: "/srv/routemox", host_key: "ssh-ed25519 AAAA" },
+  logs: { enabled: true, server: "10.20.10.60", port: 514, protocol: "tcp", least: "warning", leave_out: ["kea-dhcp4", "unbound"], framing: "line" },
   time: { servers: ["time.example.com"], intercept: { enabled: true, networks_left_out: ["guest"], devices_left_out: ["printer"] } },
   email: { enabled: true, provider: "smtp.example.com:587", alerts: { enabled: true, to: ["me@example.com"], sender: "routers@example.com", events: ["failover", "device"] } },
 };
@@ -52,10 +54,10 @@ function set(to, where, value) {
 const ATTACKERS = { lists: {}, problems: {}, reached: [] };
 const HOST_KEY = `SHA256:${"x".repeat(43)}`;
 async function visit(t, name, given = settings, role = "admin", active = true, traffic = { fine: [], coarse: [] }, more = {}) {
-  Object.assign(answers, { settings: { ok: { settings: given, defaults, version: "1", has: { certificate: true, "email-login": true }, certificate: null, host_key: HOST_KEY, attackers: ATTACKERS, ...more } }, devices: { ok: [] }, people: { ok: [] }, history: { ok: [] }, traffic: { ok: traffic }, change: REFUSED });
+  Object.assign(answers, { settings: { ok: { settings: given, defaults, version: "1", has: { certificate: true, "email-login": true }, certificate: null, host_key: HOST_KEY, attackers: ATTACKERS, ...more } }, devices: { ok: [] }, people: { ok: [] }, keys: { ok: [] }, history: { ok: [] }, traffic: { ok: traffic }, change: REFUSED });
   const root = h("div", {});
   document.body.append(root);
-  const stop = await PAGES[name](root, { account: { name: "me", role }, active });
+  const stop = await PAGES[name](root, { account: { name: "me", role }, active, routers: { a: { answers: true }, b: { answers: true } } });
   const close = () => { stop?.(); for (const box of document.querySelectorAll("dialog")) box.close(); root.remove(); };
   t.after(close);
   return { root, close };
@@ -98,7 +100,7 @@ test("a form saved unchanged sends the settings as they were", async (t) => {
     for (const form of forms(root)) { assert.deepEqual(await save(form), fill(settings, defaults), name); n += 1; }
     close();
   }
-  assert.equal(n, 19 + 3 + 2 + 1 + 1 + 1); // cards; networks, reservations, exceptions, forwards, names
+  assert.equal(n, 20 + 3 + 2 + 1 + 1 + 1); // cards; networks, reservations, exceptions, forwards, names
 });
 
 test("every page works right after the installation, with nothing added yet", async (t) => {
@@ -1075,6 +1077,106 @@ test("the dialog for a network has a preview, and it sends what would be saved",
   assert.deepEqual(await save(form), given.settings);
   for (const box of document.querySelectorAll("dialog")) box.close();
   close();
+});
+
+// ---- logs to a syslog server
+
+const SHOWN = { certificate: "PEM", fingerprint: "AA:BB", names: ["logs.lan"], until: 2e9, trusted: false };
+
+const logForm = async (t, logs, more) => {
+  const own = structuredClone(settings);
+  own.logs = { enabled: true, server: "logs.lan", ...logs };
+  const { root } = await visit(t, "monitoring", own, "admin", true, undefined, more), form = root.querySelector("form.card");
+  const look = async (answer) => { answers["logs-host"] = answer; click(form.querySelector("[data-look]")); await settle(); };
+  return { form, look, server: form.querySelector("[data-where='logs.server'] input"), saved: async () => (await save(form)).logs.certificate };
+};
+
+test("the certificate of a syslog server counts once somebody said that it is right", async (t) => {
+  const { form, look, saved } = await logForm(t);
+  assert.ok(form.querySelector("[data-system]"));
+  assert.equal(await saved(), undefined);
+  const mine = asked.length;
+  await look({ ok: SHOWN });
+  let typed = 0;
+  form.querySelector("[data-look]").addEventListener("input", (event) => { typed += event.bubbles; });
+  assert.deepEqual(asked[mine], ["logs-host", { server: "logs.lan", port: 6514 }]);
+  assert.equal(form.querySelector("[data-shows] [data-fingerprint]").dataset.fingerprint, "AA:BB");
+  assert.equal(await saved(), undefined); // only looked at
+  click(form.querySelector("[data-use]"));
+  assert.equal(form.querySelector("[data-used] [data-fingerprint]").dataset.fingerprint, "AA:BB");
+  assert.equal(typed, 1); // or the page could be drawn anew, and the choice would be gone
+  assert.equal(document.activeElement, form.querySelector("[data-look]")); // the button that had the focus is gone
+  assert.equal(await saved(), "PEM");
+  click(form.querySelector("[data-forget]"));
+  assert.equal(await saved(), undefined);
+});
+
+test("looking at a certificate does not replace the one that was compared", async (t) => {
+  const { form, look, saved } = await logForm(t, { certificate: "OLD" }, { logs_certificate: "CC" });
+  await look({ ok: SHOWN });
+  assert.equal(form.querySelector("[data-used] [data-fingerprint]").dataset.fingerprint, "CC");
+  assert.equal(await saved(), "OLD");
+  for (const answer of [{ refused: [{ code: "logs-no-answer", text: "x" }] }, { problems: [{ where: "logs.server", code: "missing" }] }]) {
+    await look(answer);
+    assert.equal(form.querySelectorAll("[data-where='logs.certificate'] .problem").filter((p) => p.textContent).length, 1);
+    assert.equal(await saved(), "OLD");
+  }
+  await look({ ok: { ...SHOWN, certificate: "OLD" } });
+  assert.equal(form.querySelector("[data-shows]"), null); // it is the one in use
+  await look({ ok: { ...SHOWN, trusted: true } });
+  assert.ok(form.querySelector("[data-trusted]"));
+  assert.equal(await saved(), undefined);
+});
+
+test("a certificate belongs to the server that showed it", async (t) => {
+  const { form, look, server, saved } = await logForm(t, { certificate: "OLD" }, { logs_certificate: "CC" });
+  await look({ refused: [{ code: "logs-no-answer", text: "x" }] });
+  const problems = () => form.querySelectorAll("[data-where='logs.certificate'] .problem").filter((p) => p.textContent).length;
+  assert.equal(problems(), 1);
+  enter(server, "third.lan");
+  assert.equal(problems(), 0); // that was said about another one
+  enter(server, "logs.lan");
+  await look({ ok: SHOWN });
+  enter(server, "other.lan");
+  assert.equal(form.querySelector("[data-shows]"), null);
+  assert.equal(await saved(), undefined);
+  enter(server, "logs.lan");
+  assert.equal(await saved(), "OLD");
+  // an answer that comes after another server was entered
+  answers["logs-host"] = () => { server.value = "late.lan"; return { ok: SHOWN }; };
+  click(form.querySelector("[data-look]"));
+  await settle();
+  assert.equal(form.querySelector("[data-shows]"), null);
+});
+
+test("without TLS, no certificate is asked for", async (t) => {
+  const own = structuredClone(settings);
+  own.logs = { enabled: true, server: "10.20.10.60", certificate: "OLD" };
+  const { root } = await visit(t, "monitoring", own), form = root.querySelector("form.card"), protocol = form.querySelector("[data-where='logs.protocol'] select");
+  const part = form.querySelector("[data-look]").closest("[data-secure]");
+  assert.equal(part.hidden, false);
+  enter(protocol, "tcp");
+  assert.equal(part.hidden, true);
+  assert.equal((await save(form)).logs.certificate, undefined);
+});
+
+test("each router says whether it sends its logs, also when that changes", async (t) => {
+  const on = (sending) => ({ answers: true, sending }), routers = { a: on({ problem: "no-answer", text: "x", said: "y", since: 5, sent: null }), b: on({ problem: null, since: 5, sent: 9 }), c: { answers: false, sending: { problem: "stuck" } }, d: on(null) };
+  Object.assign(answers, { settings: { ok: { settings, defaults, version: "1", has: {}, logs_certificate: "CC" } } });
+  const root = h("div", {}), stop = await monitoring(root, { account: { name: "me", role: "viewer" }, active: true, routers });
+  t.after(stop);
+  const problems = () => root.querySelectorAll("[data-sending] li").map((l) => l.dataset.problem ?? null);
+  assert.deepEqual(problems(), ["no-answer", null, null, null]);
+  assert.equal(root.querySelectorAll("[data-look], [data-forget]").length, 0); // a viewer changes nothing
+  const news = (given) => document.dispatchEvent(Object.assign(new Event("state"), { detail: { routers: given } }));
+  news({ a: on({ problem: null, since: 5, sent: 9 }), b: on({ problem: "stuck", text: "x", since: 5 }) });
+  assert.deepEqual(problems(), [null, "stuck"]);
+  const list = root.querySelector("[data-sending]");
+  news({ a: on({ problem: null, since: 5, sent: 9 }), b: on({ problem: "stuck", text: "x", since: 5 }) });
+  assert.equal(root.querySelector("[data-sending]"), list); // a screen reader would read it out again
+  stop();
+  news({ a: on(null) });
+  assert.equal(problems().length, 2);
 });
 
 // ---- the automatic backup

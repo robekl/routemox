@@ -13,7 +13,7 @@ import os
 import time
 from pathlib import Path
 
-from routemox import faults, keys
+from routemox import faults, foreign, keys
 from routemox.ondemand import Quiet, given_socket
 
 RUN = Path("/run/routemox")
@@ -251,8 +251,7 @@ def asks_for_a_key(code, text, error=None):
 def uses(folder):
     """{hash of a key: when it was used last}. The page reads this with more rights than the program that wrote it, so
     only what has the right form counts."""
-    found = read_json(folder / USED)
-    return {k: at for k, at in found.items() if type(at) is int and at >= 0}
+    return {k: at for k, at in foreign.read(folder / USED).items() if type(at) is int and at >= 0}
 
 
 class Monitor:

@@ -12,7 +12,8 @@ from dataclasses import dataclass, field, replace
 from functools import cache
 from unicodedata import category
 
-from routemox import providers, public_keys
+from routemox import certificate as certificates
+from routemox import logs, providers, public_keys
 
 ROUTERS = ("a", "b")
 ROUTER_NAMES = ("routemox", *(f"routemox-{r}" for r in ROUTERS))
@@ -109,6 +110,12 @@ DEFAULTS = {
     "backup.enabled": False,
     "backup.port": 22,
     "backup.folder": "routemox",
+    "logs.enabled": False,
+    "logs.port": 6514,  # syslog over TLS (RFC 5425, section 4.1)
+    "logs.protocol": "tls",
+    "logs.least": "info",
+    "logs.leave_out": [],
+    "logs.framing": "length",
     "email.enabled": False,
     "email.alerts.enabled": False,
     "email.alerts.to": [],
@@ -136,6 +143,8 @@ MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 CLIENT_ID = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){1,254}")
 # Both get into a list of commands for sftp, so nothing else is allowed in them, see offsite.py
 USER = re.compile(r"[a-z_][a-z0-9_.-]{0,31}", re.I | re.ASCII)
+PROGRAM = re.compile(r"[!-~]{1,48}")  # as in a syslog message (RFC 5424, section 6)
+MOST_LEFT_OUT = 50
 FOLDER = re.compile(r"(?=.{1,200}$)/?[a-z0-9_][a-z0-9_.-]*(/[a-z0-9_][a-z0-9_.-]*)*", re.I | re.ASCII)
 # UDP ports above 1023 that the routers use themselves: the two links between them, NAT-PMP and PCP, mDNS, Tailscale
 USED_PORTS = (3780, 3781, 5351, 5353, 41641)
@@ -490,6 +499,19 @@ class Backup:
 
 
 @dataclass(frozen=True)
+class Logs:
+    """A syslog server that gets this router's journal, see logs.py"""
+
+    server: str
+    port: int
+    protocol: str  # "tls" or "tcp"
+    certificate: str | None  # PEM, compared by somebody. None: one that the system trusts
+    least: str  # the lowest level that is sent
+    leave_out: tuple  # names of programs
+    framing: str  # "length" before each message, or a "line" feed after it
+
+
+@dataclass(frozen=True)
 class Settings:
     routers: tuple  # ("a",) alone, or ("a", "b")
     connections: tuple
@@ -521,6 +543,7 @@ class Settings:
     dns_provider: DnsProvider | None
     public_name: PublicName
     backup: Backup | None  # None: off
+    logs: Logs | None  # None: off
     email: bool  # devices may send through the routers
     alerts: Alerts | None  # None: off
     email_provider: tuple | None  # (host, port)
@@ -873,6 +896,7 @@ class _Reader:
                 "dns_provider",
                 "public_name",
                 "backup",
+                "logs",
                 "email",
             },
         )
@@ -910,6 +934,7 @@ class _Reader:
         email, alerts, provider = self.email(raw, networks)
         backup = self.backup(raw.get("backup"))
         vpn = self.wireguard(raw, inside, local, networks, {*reservations, *(name for name, _ in names)}, forwards)
+        sent_logs = self.logs(raw.get("logs"), [*networks.values(), *([vpn] if vpn else [])])
         dns_provider = self.dns_provider(raw.get("dns_provider"))
         public_name = self.public_name(raw.get("public_name"), dns_provider, connections)
         if page_name:
@@ -956,6 +981,7 @@ class _Reader:
             dns_provider=dns_provider,
             public_name=public_name,
             backup=backup,
+            logs=sent_logs,
             email=email,
             alerts=alerts,
             email_provider=provider,
@@ -1709,6 +1735,60 @@ class _Reader:
             except public_keys.NotAKey as error:
                 self.bad("backup.host_key", error.code)
         return Backup(host, port, user, folder, key) if enabled else None
+
+    def logs(self, raw, places):
+        known = {"enabled", "server", "port", "protocol", "certificate", "least", "leave_out", "framing"}
+        x = self.section(raw, "logs", known)
+        enabled = self.get(x, "logs", "enabled", bool)
+        server = self.get(x, "logs", "server", str, REQUIRED if enabled else None)
+        if server is not None and not HOSTNAME.fullmatch(server) and not self.is_address(server):
+            self.bad("logs.server", "bad-hostname", server)
+            server = None
+        protocol = self.choice(x, "logs", "protocol", ("tls", "tcp"))
+        if enabled and protocol == "tcp" and server and not self.at_home(server, places):
+            self.bad("logs.server", "plain-needs-address")
+        certificate = self.get(x, "logs", "certificate", str, None)
+        if certificate is not None:
+            # only the certificate itself: openssl puts lines of text before it
+            parts = certificates.PEM.findall(certificate) if len(certificate) <= certificates.LARGEST else []
+            certificate = f"{parts[0]}\n" if len(parts) == 1 else None
+            try:
+                logs.context(certificate or "")
+                if not certificate:
+                    raise ValueError
+            except (ValueError, TypeError, OSError):  # an ssl.SSLError is the last one
+                self.bad("logs.certificate", "not-a-certificate")
+        leave_out = self.get(x, "logs", "leave_out", list)
+        if len(leave_out) > MOST_LEFT_OUT:
+            self.bad("logs.leave_out", "too-many", str(MOST_LEFT_OUT))
+        for name in leave_out[:MOST_LEFT_OUT]:
+            if not isinstance(name, str) or not PROGRAM.fullmatch(name):
+                self.bad("logs.leave_out", "bad-program", name)
+        found = Logs(
+            server,
+            self.number(x, "logs", "port", 1, 65535),
+            protocol,
+            certificate,
+            self.choice(x, "logs", "least", logs.LEVELS),
+            tuple(leave_out),
+            self.choice(x, "logs", "framing", ("length", "line")),
+        )
+        return found if enabled else None
+
+    def choice(self, raw, where, key, known):
+        value = self.get(raw, where, key, str)
+        if value not in known:
+            self.bad(f"{where}.{key}", "unknown-choice", ", ".join(known))
+            return None
+        return value
+
+    def at_home(self, text, places):
+        """An address in one of the networks here. What goes to any other one leaves through the WAN, also to a private
+        address."""
+        if not self.is_address(text):
+            return False
+        here = [net for place in places for net in (place.subnet, place.local_ipv6) if net]
+        return any(ipaddress.ip_address(text) in net for net in here)
 
     @staticmethod
     def is_address(text):

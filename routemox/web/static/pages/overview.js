@@ -126,7 +126,7 @@ export function overview(place, first) {
   let last = "";
   const update = (state) => {
     // times and counts change all the time; rebuild only when something people act on did
-    const quiet = { at: true, connections: true, tried: true, prefixes: true };
+    const quiet = { at: true, connections: true, tried: true, prefixes: true, sent: true };
     const seen = JSON.stringify([state.apart, state.routers, state.maintenance, state.handover, state.active, state.job.running], (k, v) => (quiet[k] ? undefined : v));
     if (seen !== last) { last = seen; draw(state); }
   };

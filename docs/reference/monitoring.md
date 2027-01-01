@@ -1,6 +1,10 @@
-# Monitoring: Prometheus, Home Assistant and scripts
+# Monitoring: Prometheus, Home Assistant, scripts and syslog
 
-What other programs can read from the routers, and how. They can only read: nothing can be changed this way.
+What other programs can read from the routers, and how the routers send their logs to another machine.
+
+## Reading the state
+
+Programs can only read: nothing can be changed this way.
 
 | Address | Format | What it says |
 |---|---|---|
@@ -12,9 +16,9 @@ Ask at the gateway address of a network that may open the web page, for example 
 The active router then answers, also after a failover, and tells about both routers. Each router answers at its own address too, for which the
 built-in certificate is not valid. The idle router leaves out the traffic, because its WAN is down, and its list of devices is up to <!-- idle_list -->5 minutes old.
 
-## Keys
+### Keys
 
-- **Each program gets a key of its own.** An admin makes it on the page "Access", under "Monitoring", after entering their password. The
+- **Each program gets a key of its own.** An admin makes it on the page "Monitoring", after entering their password. The
   page shows it once. There can be <!-- most_keys -->20 keys.
 - **A key can read the state, the traffic, and how many devices are in each network.** Whether it can also read the list of devices is a choice, because that
   list tells who is at home.
@@ -29,7 +33,7 @@ built-in certificate is not valid. The idle router leaves out the traffic, becau
 Errors come as plain text: 401 without a right key, 403 if the key may not read that address, 429 after more than 120 requests a minute from one device,
 and 503 while the router does not know the answer, for example in the first seconds after its start.
 
-## Prometheus
+### Prometheus
 
 ```yaml
 scrape_configs:
@@ -60,7 +64,7 @@ Let's Encrypt, leave out `tls_config` and use the name in the certificate.
 | `routemox_router_answers` | `router` | 1 if the router answers |
 | `routemox_router_active` | `router` | 1 for the active router |
 | `routemox_router_maintenance` | `router` | 1 while the router is in maintenance |
-| `routemox_router_fault` | `router`, `fault` | 1 while this is wrong: `firewall`, `dhcp`, `dns`, `inside-network`, `settings`, `backup`, `public-name`, `wireguard`, `certificate` |
+| `routemox_router_fault` | `router`, `fault` | 1 while this is wrong: `firewall`, `dhcp`, `dns`, `inside-network`, `settings`, `backup`, `public-name`, `wireguard`, `certificate`, `logs` |
 | `routemox_internet_up` | | 1 while the active router has internet access |
 | `routemox_leases_synced` | | 1 while both DHCP servers have the same leases. Only with two routers |
 | `routemox_settings_waiting` | | 1 while a change of the settings waits to be confirmed |
@@ -94,7 +98,7 @@ groups:
         for: 5m
 ```
 
-## Home Assistant
+### Home Assistant
 
 The [RESTful integration](https://www.home-assistant.io/integrations/rest/) makes several sensors from one request. In `configuration.yaml`:
 
@@ -142,7 +146,7 @@ In `secrets.yaml`, the line is `routemox_key: "Bearer routemox_…"`, with the w
   lease time for its network makes that quicker.
 - **Phones may change their MAC address.** Turn that off on the phone for your own Wi-Fi, or make a reservation for the address that it uses there.
 
-## The JSON
+### The JSON
 
 Later versions may add fields. They do not remove or rename any at these addresses.
 
@@ -170,10 +174,90 @@ Later versions may add fields. They do not remove or rename any at these address
 
 Times are in seconds since 1970, UTC. What is not known is `null`.
 
-## How it is built
+### How it is built
 
 A small program of its own answers, `routemox-monitor`. nginx handles HTTPS and passes on only the address, the key, and whether HTTPS was used (SCGI).
 The program runs as a user that exists only while it runs, without access to the network, and reads what the watch service writes down
 for the web page anyway. So neither the watch service, which decides about failovers, nor the program that changes settings ever gets such a request.
 
-systemd starts it with the first request, and it ends after <!-- page_ends -->10 minutes without one. It uses [6 MB of memory](measurements.md#memory-disk-and-processor).
+systemd starts this program with the first request, and it ends after <!-- page_ends -->10 minutes without one. It uses [6 MB of memory](measurements.md#memory-disk-and-processor).
+
+## Logs to a syslog server
+
+Off after the installation. Each router then sends its systemd journal to a syslog server, as messages in the format of RFC 5424, over TLS (RFC 5425). Graylog,
+Grafana Alloy for Loki, rsyslog, syslog-ng and many NAS devices can receive that.
+
+Turn it on on the page "Monitoring": enter the server, press "Show its certificate", compare the fingerprint with the one on the server, press "It is the same: use it", and save.
+
+```yaml
+logs:
+  enabled: true
+  server: logs.home.arpa
+  port: 6514
+  protocol: tls      # or tcp, without encryption
+  certificate: |     # leave out for one that a public certificate authority signed
+    -----BEGIN CERTIFICATE-----
+    ...
+  least: info        # or error, warning, notice, debug
+  leave_out: [kea-dhcp4]
+  framing: length    # or line
+```
+
+- **What is sent:** the time, the router's name, the program, its process ID, the level and the text. The texts have MAC addresses, IP addresses and host names of your
+  devices (Kea), sign-ins over SSH, and senders and recipients if the routers pass on email (Postfix). DNS queries are not in the journal, and neither are command lines
+  of programs, which are left out.
+- **Both routers send,** each from its own address and under its own name, such as `routemox-a.home.arpa`. A failover interrupts nothing if the server is in one of your
+  networks.
+- **It begins with what happens after you turn it on.** Older messages stay in the router's journal.
+- **While the server is away,** the journal keeps the messages, and the routers send them when it is back. They try again after a second,
+  then less and less often, and at least every <!-- logs_wait -->60 seconds. If the server was away for so long that the journal has already removed older messages, the first message says so.
+- **A message can arrive twice,** or, rarely, not at all, when a connection breaks: syslog has no receipt for a message (RFC 5425, section 6.3). A router goes on from the last place where
+  the other machine's kernel had confirmed everything and had then kept the connection for <!-- trial_seconds -->3 seconds. If a proxy in front of the server takes
+  the messages for longer than that while the server is off, they are lost.
+- **A fault:** after <!-- logs_fault -->15 minutes without success it is in the timeline and in the email alerts. The page shows at once whether each router is sending, and if not, why.
+
+**The server's certificate is always checked.** Accepted is:
+
+- One that a public certificate authority signed for the name or address that you entered.
+- The very one whose fingerprint you compared, whatever name is in it. Many devices make a certificate for a name that nobody uses.
+- One for the right name that was signed with the one that you compared, if that one is a certificate authority.
+
+If the server gets another certificate, the routers stop sending until you have compared the new one.
+
+**Without TLS** (`protocol: tcp`), others on the way can read and change the messages. The server must then be an IP
+address in one of your networks, or the messages would leave through the WAN.
+
+**How messages are separated** (`framing`): by their length before each message, which RFC 5425 requires, or by a line feed after it. Most servers recognize both.
+
+### rsyslog as the server
+
+In `/etc/rsyslog.d/routemox.conf` on Debian, with the packages `rsyslog` and `rsyslog-openssl`, and a certificate with its key in `/etc/rsyslog.d/tls/`:
+
+```
+global(
+  DefaultNetstreamDriver="ossl"
+  DefaultNetstreamDriverCAFile="/etc/rsyslog.d/tls/server.crt"
+  DefaultNetstreamDriverCertFile="/etc/rsyslog.d/tls/server.crt"
+  DefaultNetstreamDriverKeyFile="/etc/rsyslog.d/tls/server.key"
+)
+module(load="imtcp" StreamDriver.Name="ossl" StreamDriver.Mode="1" StreamDriver.AuthMode="anon")
+input(type="imtcp" port="6514" ruleset="routemox")
+template(name="routemox" type="string" string="/var/log/routemox/%HOSTNAME:::secpath-replace%.log")
+ruleset(name="routemox") {
+  action(type="omfile" dynaFile="routemox")
+}
+```
+
+Everyone who can reach the port can then write to these files, so let only the routers reach it. `secpath-replace` keeps the name in a message from leading to another
+folder. This command makes such a certificate for 10 years:
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=logs.home.arpa \
+  -addext subjectAltName=DNS:logs.home.arpa -keyout server.key -out server.crt
+```
+
+### How it is built
+
+A program of its own sends the messages, `routemox-logs`. It runs all the time while logs are on, as a user that exists only while it runs. It may read the
+journal, and cannot change files of the router. Debian has programs for this too, and each has a drawback here (read in January 2027): `systemd-netlogd` 1.4.4 does not separate messages over TLS and does not check
+the server's name, rsyslog's module for the journal is not supported by its project, and `systemd-journal-upload` speaks a protocol that few servers know.

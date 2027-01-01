@@ -11,6 +11,7 @@ FAILED = {
     "wireguard": "WireGuard",
     "certificate": "the certificate from Let's Encrypt",
     "public-name": "the public name (dynamic DNS)",
+    "logs": "sending its logs to the syslog server",
 }
 CHANGES = {
     "installed": "Installed",

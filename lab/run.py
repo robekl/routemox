@@ -33,6 +33,7 @@ TESTS = {
     "letters": None,
     "signin": None,
     "monitoring": None,
+    "journal": None,
     "intercept": None,
     "tunnel": None,
     "copies": None,

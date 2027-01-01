@@ -6,13 +6,14 @@ import { access } from "./pages/access.js";
 import { devices } from "./pages/devices.js";
 import { history as past } from "./pages/history.js";
 import { internet } from "./pages/internet.js";
+import { monitoring } from "./pages/monitoring.js";
 import { networks } from "./pages/networks.js";
 import { overview } from "./pages/overview.js";
 import { ports } from "./pages/ports.js";
 import { services } from "./pages/services.js";
 import { timeline } from "./pages/timeline.js";
 
-const DRAW = { "": overview, internet, devices, networks, ports, services, access, timeline, history: past };
+const DRAW = { "": overview, internet, devices, networks, ports, services, access, monitoring, timeline, history: past };
 const root = document.getElementById("app");
 const bar = h("div", { id: "bar", role: "status" });
 // it stays on top, and must not cover what has the focus (WCAG 2.2, 2.4.11). On a phone it can be high

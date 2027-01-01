@@ -27,6 +27,7 @@ from routemox import (
     blocked,
     blocklist,
     control,
+    keys,
     link,
     metrics,
     release,
@@ -34,7 +35,7 @@ from routemox import (
     timeline,
     web,
 )  # noqa: E402
-from routemox.change import Changes  # noqa: E402
+from routemox.change import LATER, Changes  # noqa: E402
 from routemox.generate.dns import zone
 from routemox.handover import ACTIVE, IDLE  # noqa: E402
 
@@ -126,6 +127,10 @@ def make(folder):
     for name, role in (("admin", "admin"), ("viewer", "viewer")):
         account = {"role": role, "once": False, **accounts.hashed(PASSWORD)}
         first.share(accounts.FILE, people.edit(lambda everyone, new={name: account}: everyone.update(new)))
+    made = {"by": "admin", "at": int(time.time()) - 86400}
+    watchers = {"Prometheus": [keys.STATUS], "Home Assistant": [keys.STATUS, keys.DEVICES]}
+    known = {name: {"hash": keys.hashed(name), "reads": reads, **made} for name, reads in watchers.items()}
+    first.share(keys.FILE, json.dumps(known).encode())
     beat(routers, time.time())
     for label, key, value in (("Faster line", "download_kbit", LIMITS[0]), ("", "upload_kbit", LIMITS[1])):
         raw = settings.read(first.text())
@@ -197,6 +202,7 @@ def beat(routers, now):
         state |= {"connections": 212, "copied": 209, "leases": "hot-standby", "settings": r.version(), "at": now}
         state |= {"blocked": blocked.identity(blocked.saved(r.kept, r.running, now))}
         state |= {"unconfirmed": r.pending() is not None, "prefixes": {}, "tried": None}
+        state |= {"sending": {"problem": None, "said": "", "since": now - 7200, "sent": now - 40}, "knows": LATER}
         (r.running / "role").write_text(state["role"])
         (r.running / "status.json").write_text(json.dumps(state))
         (routers["b" if name == "a" else "a"].running / "partner.json").write_text(json.dumps(state))

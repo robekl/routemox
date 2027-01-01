@@ -9,7 +9,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from routemox import accounts, acme, generate, link, settings
+from routemox import accounts, acme, generate, link, logs, settings
 from routemox.generate import tailscale, wireguard
 from routemox.generate.services import HOST_KEY
 from routemox.history import History
@@ -25,8 +25,9 @@ ACTIVE_ONLY = ("radvd.service", "miniupnpd.service", wireguard.SERVICE)
 MASKED = ("networking.service",)
 # Not among the services that should run: it does nothing unless an update is on trial.
 GUARD = "routemox-guard.service"
-# It may wait for hours until someone signs in, or fail with Tailscale. The router works without it.
-NOT_NEEDED = (tailscale.SERVICE,)
+# The router works without these. The first may wait for hours until someone signs in, or fail with Tailscale. The
+# second only sends the logs: a fault in it must not keep anybody from changing the settings.
+NOT_NEEDED = (tailscale.SERVICE, f"{logs.UNIT}.service")
 CERTIFICATE_DAYS = 825
 
 
@@ -43,6 +44,7 @@ def services(site):
         "nginx.service": True,
         "postfix.service": site.email,
         "routemox-mdns.service": site.mdns.enabled,
+        f"{logs.UNIT}.service": site.logs is not None,
         "ssh.socket": True,
         "routemox-ssh.socket": bool(site.ssh_keys),
         tailscale.SERVICE: site.tailscale.enabled,

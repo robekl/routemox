@@ -34,3 +34,4 @@ ssh:
   enabled: true
   keys:
     - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF7sDcQZqoM3v3JfAm/anHjByxxkLur/nW4REvN3g+lC laptop"
+logs: {enabled: true, server: logs.example.com, leave_out: [kea-dhcp4]}

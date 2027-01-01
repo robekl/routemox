@@ -10,7 +10,7 @@ import re
 import time
 from pathlib import Path
 
-from routemox import attackers, blocked, generate, health, mdns, setup
+from routemox import attackers, blocked, generate, health, logs, mdns, setup
 from routemox.generate import dns, failover, firewall, tailscale, wireguard
 from routemox.generate.common import WAN, WAN_IFB
 from routemox.handover import ACTIVE, IDLE
@@ -75,6 +75,8 @@ def steps(old, new, was, now, active, router):
         out.append(("systemctl", "stop", "radvd"))
     if on_before - on_now:
         out.append(("systemctl", "disable", "--now", *sorted(on_before - on_now)))
+    if was.logs and not now.logs:
+        out.append(("ACTION", "forget-logs"))  # turned on again, it starts with what happens then
     if touched("/etc/sysctl.d/"):
         out.append(("sysctl", "-e", "-q", "-p", "/etc/sysctl.d/60-routemox.conf"))
     if touched("/etc/routemox/firewall.nft", "/etc/nftables.conf"):
@@ -145,6 +147,8 @@ def steps(old, new, was, now, active, router):
         out.append(("systemctl", "restart", "chrony"))
     if touched(str(mdns.CONFIG)) and was.mdns.enabled and now.mdns.enabled:
         out.append(("systemctl", "restart", "routemox-mdns"))
+    if touched(str(logs.CONFIG)) and was.logs and now.logs:
+        out.append(("systemctl", "restart", logs.UNIT))
     if touched("/etc/nginx/"):
         out.append(("systemctl", "reload", "nginx"))
     if touched("/etc/postfix/") and now.email and was.email:
@@ -252,6 +256,10 @@ class Applier:
             blocked.load(
                 now, self.root / "var/lib/routemox", self.root / "run/routemox", self.run
             )  # if not, live.py does
+        if action == "forget-logs":
+            place = self.root / str(logs.PLACE).lstrip("/")
+            for file in (place, place.with_name(f"{place.name}.new")):  # the second if it was ended while it wrote
+                file.unlink(missing_ok=True)
         if action == "remove-old-files":
             setup.write_files(new, self.root, only=())
         if action == "stop-tailscale":

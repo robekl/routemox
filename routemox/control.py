@@ -25,6 +25,7 @@ from routemox import (
     health,
     keys,
     live,
+    logs,
     maintenance,
     names,
     offsite,
@@ -54,6 +55,7 @@ LONGEST = 1_100_000  # bytes in a request: what the web program accepts, and wha
 MOST_SHOWN = 20  # addresses of attackers that one device tried to reach
 SAME_AGAIN_SECONDS = 600
 RENEW_SECONDS = 900
+LOOK_SECONDS = 5  # for each of up to three connections to a syslog server; the page waits for 20
 NOW_SECONDS = 15  # for "Back up now"; the page waits for 20
 ANSWER_SECONDS = 1  # so that the page hears that it begins
 GONE_SECONDS = 60
@@ -121,6 +123,7 @@ WORDS = {
     "dhcp-silent": "The DHCP server does not answer, so this list is missing.",
     "not-undone": "Going back did not fully work: {}. The router’s log says more.",
     "bad-login": "Enter the provider's user name and password, each on one line. Letters with accents do not work.",
+    **{f"logs-{code}": text for code, text in logs.WORDS.items()},
     "failed": "That did not work. The router's log says more.",
 }
 
@@ -290,7 +293,11 @@ class Control:
             "active": role(self.changes.root) == ACTIVE,  # the reports are up to a second old
             "gateway": gateway(site, asker["address"]),
             "routers": {
-                n: {k: r.get(k) for k in keys} | {"answers": bool(r) and now - r["at"] <= handover.FRESH_SECONDS}
+                n: {k: r.get(k) for k in keys}
+                | {
+                    "sending": in_words(r.get("sending")),
+                    "answers": bool(r) and now - r["at"] <= handover.FRESH_SECONDS,
+                }
                 for n, r in sorted(routers.items())
             },
             "maintenance": {k: known[k] for k in ("router", "at", "by")} if site.pair and known["router"] else None,
@@ -333,6 +340,7 @@ class Control:
             "public_name": self.name_state(),
             "wireguard": self.vpn_state(),
             "lets_encrypt": self.renewal_state(),
+            "logs_certificate": self.logs_certificate(),
         }
 
     def blocklist(self):
@@ -585,6 +593,11 @@ class Control:
 
     # ---- the copy on another machine
 
+    def logs_certificate(self):
+        """The fingerprint of the one that somebody compared"""
+        site = self.changes.site()
+        return certificate.fingerprint(site.logs.certificate) if site.logs and site.logs.certificate else None
+
     def backup_state(self):
         """What became of the last attempt, and how many copies are missing."""
         backup = self.changes.site().backup
@@ -618,6 +631,23 @@ class Control:
         if not found:
             refuse("no-host")
         return {"key": found, "fingerprint": public_keys.fingerprint(found)}
+
+    # ---- the syslog server
+
+    def logs_host(self, given, asker):
+        """The certificate that the server shows, for somebody to compare. given: `server` and `port`, checked as
+        settings"""
+        raw = {"logs": {"server": given.get("server"), "port": given.get("port") or settings.DEFAULTS["logs.port"]}}
+        settings.check({**settings.read(self.changes.text()), **raw})
+        if not raw["logs"]["server"]:
+            raise settings.SettingsError([settings.Problem("logs.server", "missing")])
+        try:
+            found, trusted = logs.shown(raw["logs"]["server"], raw["logs"]["port"], LOOK_SECONDS)
+        except logs.Trouble as trouble:
+            refuse(f"logs-{trouble.code}")
+        about = certificate.describe(found)
+        known = {k: about[k] for k in ("names", "until", "subject", "issuer")}
+        return {"certificate": found, "trusted": trusted, "fingerprint": certificate.fingerprint(found), **known}
 
     def backup_now(self, given, asker):
         self.here()
@@ -1102,6 +1132,7 @@ ACTIONS = {
     "backup-key": (ADMIN, Control.backup_key),
     "backup-host": (ADMIN, Control.backup_host),
     "backup-now": (ADMIN, Control.backup_now),
+    "logs-host": (ADMIN, Control.logs_host),
     "change": (ADMIN, Control.change),
     "undo": (ADMIN, Control.undo),
     "back": (ADMIN, Control.back),
@@ -1124,6 +1155,13 @@ def lines(found):
     """Differences between two settings, for the page"""
     shown = [(where, *(None if v is MISSING else v for v in values)) for where, *values in found]
     return [{"where": list(where), "before": before, "after": after} for where, before, after in shown]
+
+
+def in_words(sending):
+    """How a router's logs are getting to the syslog server. It can have another version, which knows other problems."""
+    if not isinstance(sending, dict):
+        return None
+    return {**sending, "text": logs.WORDS.get(sending.get("problem")) or sending.get("problem")}
 
 
 def told(proposed):

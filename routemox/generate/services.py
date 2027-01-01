@@ -391,6 +391,7 @@ def mapping(settings):
     networks = {d.network: settings.networks[d.network] for d in m.devices}
     conf = [
         f"ext_ifname={WAN}",
+        # of every listed device: without any, miniupnpd does not start
         *(f"listening_ip={n.gateway_interface}" for n in networks.values()),
         "enable_upnp=no",
         "enable_pcp_pmp=yes",
@@ -409,7 +410,7 @@ def mapping(settings):
         "upnp_nat_chain=prerouting_mapped",
         "upnp_nat_postrouting_chain=postrouting_mapped",
         *([f"deny {settings.vpn.port} 0.0.0.0/0 0-65535"] if settings.vpn else []),  # the first line that fits counts
-        *(f"allow {first}-{last} {d.address}/32 {first}-{last}" for d in m.devices),
+        *(f"allow {first}-{last} {d.address}/32 {first}-{last}" for d in m.allowed(settings.networks)),
         "deny 0-65535 0.0.0.0/0 0-65535",
     ]
     clear = [f"table inet {MAPPING_TABLE}", f"delete table inet {MAPPING_TABLE}"]

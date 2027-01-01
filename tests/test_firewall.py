@@ -6,7 +6,7 @@ from conftest import load, problems
 from nft import Packet, chain, run
 
 from routemox import change
-from routemox.generate import firewall
+from routemox.generate import firewall, services
 
 INTERNET = ("wan", "203.0.113.9", "2001:db8:ffff::9")
 # one device on each network: interface, IPv4, IPv6
@@ -510,6 +510,16 @@ def test_port_mapping_answers_only_listed_devices(site, raw):
     assert not reaches_router(site, DEVICES, "10.10.20.1", proto="udp", dport=5351)
     raw["port_mapping"]["enabled"] = False
     assert not reaches_router(load(raw), console, "10.10.20.1", proto="udp", dport=5351)
+
+
+def test_a_device_without_internet_access_opens_no_port(raw):
+    console = ("vlan20", "10.10.21.52", "")
+    for internet in (True, False):
+        raw["networks"]["devices"]["internet"] = internet
+        site = load(raw)
+        assert reaches_router(site, console, "10.10.20.1", proto="udp", dport=5351) == internet
+        conf = services.mapping(site)["/etc/routemox/miniupnpd.conf"].splitlines()
+        assert any(line.startswith("allow ") for line in conf) == internet
 
 
 @pytest.mark.parametrize("state", ["new", "established"])

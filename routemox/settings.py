@@ -326,6 +326,11 @@ class PortMapping:
     ports: tuple
     lifetime_seconds: tuple
 
+    def allowed(self, networks):
+        """The devices that may open a port now. One in a network without internet access may not: it would be reachable
+        from the internet, but could not reach it."""
+        return [d for d in self.devices if networks[d.network].internet]
+
 
 @dataclass(frozen=True)
 class Alerts:

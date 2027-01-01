@@ -450,7 +450,7 @@ def table(settings, router):
     for allow in to_router(settings):
         chain_in += _to_router(settings, allow, router)
     if settings.port_mapping.enabled:
-        for d in settings.port_mapping.devices:
+        for d in settings.port_mapping.allowed(settings.networks):
             n = settings.networks[d.network]
             chain_in.append(
                 f"iifname {quoted(n.interfaces)} ip saddr {d.address} ip daddr {n.gateway} "

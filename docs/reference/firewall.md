@@ -167,6 +167,7 @@ address. A device at home that uses this name reaches the port forward too, just
 Off after the installation. It lets devices open ports for themselves, with these limits:
 
 - **Only devices that you list,** each with a reserved address, and each only for itself.
+- **Only in networks with internet access.** A listed device in another network gets no answer.
 - **Only ports from <!-- mapped_ports -->1024 to 65535** (`ports`). You can make this range smaller, not larger.
 - **For at most <!-- mapped_hours -->2 hours,** unless the device renews the mapping. You can change this with `lifetime_seconds`, from 60 seconds to 24 hours. If a
   device asks for more with PCP, it gets this time. With NAT-PMP, it gets no answer, so a maximum below 2 hours stops programs that ask for the 2

@@ -20,7 +20,7 @@ from routemox import accounts, settings
 from routemox.generate.common import INSIDE, SYNC, WAN
 from routemox.installer.facts import MODULES, OPTIONAL_MODULES
 from routemox.link import FOLDER
-from routemox.machine import COMMAND, NUMBER
+from routemox.machine import COMMAND, NOTE, NUMBER
 
 SETUPS = {  # number: (routers, hosts, needs a VLAN for the modem)
     1: (1, 1, False),
@@ -440,7 +440,6 @@ def at_start(outside):
 
 
 # At the end of an update, what a step says after this mark is told. See __main__.py
-NOTE = "NOTE: "
 NO_MODULE = (
     f"{NOTE}The kernel module for WireGuard could not be added for this container. Everything else works. Run the "
     "update again when the host can write to /etc/pve."
@@ -665,6 +664,16 @@ def one_missing(facts, only=(), code="other-not-found"):
 def in_use_already(facts, only=()):
     """One of our routers is connected, so there is no old router any more."""
     return any("link_down" not in card(g["cards"][CARDS[INSIDE]]) for _, g in routers(facts, only))
+
+
+def keep_leases(facts, found, only=()):
+    """While the routers are still disconnected, or a device could ask them first. found: {address: MAC address}"""
+    given, steps = json.dumps([[mac, address] for address, mac in found.items()]).encode(), []
+    for host, g in routers(facts, only) if found else ():
+        else_ = shlex.quote(f"{NOTE}some devices may get other addresses")
+        command = ("pct", "exec", str(g["id"]), "--", "sh", "-c", f"{COMMAND} keep-leases || echo {else_}")
+        steps.append(Step(host, f"{g['name']}: devices keep their addresses", command, given))
+    return steps
 
 
 def switch(facts, connected, only=()):

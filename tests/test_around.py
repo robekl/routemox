@@ -369,6 +369,7 @@ def test_nobody_may_have_the_addresses_of_the_routers_that_are_connected(
     monkeypatch.setattr(installer.update, "look", lambda *a: plan.replace(real(*a), site=site))
     monkeypatch.setattr(installer, "carry_out", lambda steps, hosts: done.extend(steps) or True)
     monkeypatch.setattr(around.in_the_way, "__defaults__", (network(**there),))
+    monkeypatch.setattr(around.in_use, "__defaults__", (network(),))
     args = argparse.Namespace(container=[], host=[], dry_run=False, yes=True)
     assert installer.switch(args, FakeHosts(**facts), None, True) == (not runs)
     assert [p.code for p in told] == codes

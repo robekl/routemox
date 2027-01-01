@@ -151,7 +151,7 @@ git clone --branch 13.2 https://github.com/robekl/routemox
 cd routemox
 ./install --dry-run   # asks its questions and only lists what it would do
 ./install             # installs after a yes. Your old router keeps working
-./install connect     # once your old router is off
+./install connect     # changes over, and says when to turn your old router off
 ```
 
 ## Documentation

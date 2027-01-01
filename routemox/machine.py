@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 COMMAND = "/usr/local/sbin/routemox"  # this program's own, inside a container
+NOTE = "NOTE: "  # the install script shows a line of a container that begins so
 
 
 def run(*command, seconds=30, given=None):

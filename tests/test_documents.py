@@ -26,7 +26,7 @@ from routemox import (
 )
 from routemox.generate.services import GUARD_SECONDS
 from routemox.installer import __main__ as install
-from routemox.installer import plan
+from routemox.installer import around, plan
 
 NUMBERS = {
     "again": install.AGAIN_MINUTES,
@@ -49,6 +49,7 @@ NUMBERS = {
     "memory_gb": plan.MEMORY_MB / 1024,
     "names_removed": names.MOST_REMOVED,
     "password": accounts.LONGEST,
+    "searched": 2 ** (32 - around.LARGEST) - 2,
     "session_hours": accounts.SESSION_SECONDS / 3600,
     "session_days": accounts.LONGEST_SECONDS / 86400,
     "tries": accounts.Tries.LIMIT,

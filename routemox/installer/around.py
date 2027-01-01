@@ -44,6 +44,22 @@ def who_has(way_out, addresses, ask=apart.ask):
     return found
 
 
+def can_search(way_out):
+    """Is this host in a network that is small enough?"""
+    return bool(way_out and way_out.get("network")) and ipaddress.ip_network(way_out["network"]).prefixlen >= LARGEST
+
+
+def in_use(way_out, ask=apart.ask):
+    """{address: MAC address} of every device in the network of this host, and of the host itself. Nothing for a network
+    that is too large to search."""
+    if not can_search(way_out):
+        return {}
+    found = who_has(way_out, ipaddress.ip_network(way_out["network"]).hosts(), ask)
+    if way_out.get("mac"):  # nobody answers his own question
+        found |= dict.fromkeys(way_out["own"], way_out["mac"])
+    return found
+
+
 # ---- the list of devices
 
 
@@ -65,9 +81,7 @@ def listing(way_out, guests=(), ask=apart.ask, name_of=name_of):
     """The devices that answer now, and this host itself, as lines that `read` understands. guests: MAC addresses of
     containers and virtual machines. Older Proxmox versions made them up in the same way as phones do, but they stay."""
     network = ipaddress.ip_network(way_out["network"])
-    found = who_has(way_out, network.hosts(), ask)
-    if way_out.get("mac"):  # nobody answers his own question
-        found |= dict.fromkeys(way_out["own"], way_out["mac"])
+    found = in_use(way_out, ask)
     found.pop(way_out["gateway"], None)  # the old router
     os.environ["RES_OPTIONS"] = "timeout:1 attempts:1"  # many routers do not know any names (resolv.conf(5))
     order = sorted(found, key=ipaddress.ip_address)

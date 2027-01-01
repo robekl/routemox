@@ -86,8 +86,8 @@ old router must always be possible. Without quorum, it can only disconnect a rou
 ### Connecting
 
 The network cards `wan` and `inside` of a new router start disconnected. On a network in use, the router would otherwise claim the gateway
-address and answer DHCP requests next to the router that is already there. Once your old router is off, `./install connect` connects them,
-and `./install disconnect` disconnects them again.
+address and answer DHCP requests next to the router that is already there. `./install connect` connects them when your old router
+is off, and `./install disconnect` disconnects them again.
 
 - The script turns each router off while it connects it, because Kea only listens on network cards that were up when it started.
 - `./install connect` also checks that no host has an address on the WAN bridge, that both routers answer, and that neither is a copy of the
@@ -118,6 +118,18 @@ asks you whether the other router is gone for good.
 - **If someone changes the settings meanwhile,** the script stops before it hands out its own, so that change is not lost.
 - **The new router's sync link stays disconnected until `./install connect`.** Kea on router B does not answer devices while it hears Kea on
   router A (Kea 3.0 manual, hot-standby). A new router A that no device can reach yet would leave the whole home without DHCP.
+
+### Devices keep their addresses
+
+Kea refuses an address that it does not know (it is `authoritative`), and it could give one that is in use to somebody else, because a device that answers no ping looks as if
+it were not there. So `./install connect` asks by ARP which device has which address, before and after the old router is off, and gives the routers a lease for each while they
+are still disconnected (`routemox keep-leases`).
+
+- **These leases last a week,** because devices do not notice the change: they renew only after half of the time that the old router gave them. From then on, the lease
+  time of the network counts. Until then, a device that left is still listed as here.
+- **A device that answers for two to four addresses** gets none of them, and nobody else does: a media player, for example, answers for a computer that sleeps. Such a device
+  gets another address when it asks the next time. **If it answers for more,** these addresses are left out, and the script says so.
+- **Left out** are the addresses that the old router answers for, those outside the DHCP range, and those with a reservation. Networks larger than a /22 are not asked.
 
 ## Updating Routemox
 
@@ -163,7 +175,7 @@ So every new version of Routemox must work beside each version that was released
   decide which addresses devices have.
 - **Between the routers:** it talks to a router with an older version. The older version can work with what the new one wrote to
   `/var/lib/routemox`.
-- **Commands:** `routemox` keeps `check`, `confirm`, `defaults`, `handover`, `restore`, `services`, `settings`, `setup`, `status` and `wait`,
+- **Commands:** `routemox` keeps `check`, `confirm`, `defaults`, `handover`, `keep-leases`, `restore`, `services`, `settings`, `setup`, `status` and `wait`,
   with their options, the codes they print and their exit status. `routemox status` keeps `role`, `internet`, `failed`, `unconfirmed`, `held`
   and `at`.
 - **Scripts of two versions work together** during an update and when going back. So these stay: the paths of `update.sh` and `packages.sh`,

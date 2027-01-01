@@ -2,7 +2,7 @@
 
 ./install                  ask, show what will happen, and install after a yes
 ./install --dry-run        ask, then only list every command
-./install connect          connect the WAN and the internal networks, once the old router is off
+./install connect          connect the WAN and the internal networks. It says when to turn the old router off
 ./install disconnect       disconnect them again
 ./install update           give running routers this version, one after the other
 ./install back             give them back the version that they had before the last update
@@ -296,6 +296,21 @@ def needed(site, letters):
     return {str(n.router(x)): f"router {x}" for n in networks for x in letters}, [str(n.gateway) for n in networks]
 
 
+def with_addresses(hosts, looked):
+    """{address: MAC address} in the network of this host, if these routers will serve it. Not those that the old router
+    answers for: it may do so for others too."""
+    way_out = hosts.facts[hosts.here]["way_out"] or {}
+    try:
+        networks = {str(n.subnet) for n in settings.check(looked[0].site).networks.values()}
+    except settings.SettingsError:  # those of another version
+        return {}
+    if way_out.get("network") not in networks:
+        return {}
+    found = around.in_use(way_out)
+    old = found.get(way_out["gateway"])
+    return {address: mac for address, mac in found.items() if mac != old}
+
+
 def in_the_way(answers, facts, here):
     """Devices with an address of the new routers. The old router may have the gateway's, because it will be off."""
     way_out = facts[here]["way_out"] or {}
@@ -380,7 +395,7 @@ def install(args, hosts, questions):
         print(f"\nThe web page will be at {page}. Sign in as admin with this one-time password: {printable(password)}")
     command = shlex.join(connect_command(answers, hosts))
     in_use = plan.in_use_already(hosts.facts)
-    before = f"Leave router {first.router} on, and run" if in_use else "Turn off your old router, then run"
+    before = f"Leave router {first.router} on, and run" if in_use else "When you want to change over, run"
     print(f"\nInstalled, and not connected yet. {before}: {command}")
     if not in_use:  # the guide on the internet cannot be opened then
         back = shlex.join(connect_command(answers, hosts, "disconnect"))
@@ -432,14 +447,22 @@ def switch(args, hosts, questions, connected):
     if not steps:
         print("Nothing to do.")
         return 0
-    if args.dry_run:
-        list_commands(steps)
-        return 0
     first = connected and not plan.in_use_already(hosts.facts, args.container)
-    if first and not args.yes and not questions.yes("Is the old router off, or disconnected?"):
-        return 1
+    there = with_addresses(hosts, looked) if first else {}
+    if first and not there:  # it is too large, or this host is in another one
+        print("NOTE which addresses are in use could not be asked, so devices may get others.")
+    if args.dry_run:
+        list_commands([*plan.keep_leases(hosts.facts, there, args.container), *steps])
+        return 0
+    if first and not args.yes:
+        print("Now turn off your old router, or disconnect it, and connect the modem to the WAN port.")
+        if not questions.yes("Is that done?"):
+            return 1
     if connected and stop_for(still_there(hosts, looked, first)):
         return 1
+    if first:  # once more: a device may have slept before
+        there |= with_addresses(hosts, looked)
+        steps = [*plan.keep_leases(hosts.facts, there, args.container), *steps]
     if not connected:  # each by itself: one that cannot be reached must not keep the others connected
         return 0 if all([carry_out([s], hosts) for s in steps]) else 1
     if not carry_out(steps, hosts):
@@ -617,8 +640,8 @@ def replace_versions(args, hosts, questions, found, to, first=()):
 
 
 def list_devices(hosts):
-    way_out = hosts.facts[hosts.here]["way_out"] or {}
-    if not way_out.get("network") or int(way_out["network"].split("/")[1]) < around.LARGEST:
+    way_out = hosts.facts[hosts.here]["way_out"]
+    if not around.can_search(way_out):
         sys.exit(f"This host is in no network of the size /{around.LARGEST} or smaller that it could search.")
     cards = [plan.card(text) for g in hosts.facts[hosts.here]["guests"] for text in g["cards"].values()]
     guests = {v.lower() for c in cards for v in c.values() if settings.MAC.fullmatch(v.lower())}

@@ -33,8 +33,8 @@ traffic between your networks. Devices keep their addresses.
 - **A switch and a Wi-Fi access point.** Routemox replaces only the router. If your old router is also your Wi-Fi or your
   switch, get those first, or set the old router to access point mode.
 - **The network your Proxmox hosts are in now.** Use the same one for Routemox, and devices with a static address keep it.
-  Devices that use DHCP keep theirs only if it is in the DHCP range you choose: `standard` is `.10` to `.99`, and `large` is `.10`
-  to `.253`. The script can take over devices that should keep their address, see
+  Devices that use DHCP keep theirs if it is in the DHCP range that you choose: `standard` is `.10` to `.99`, and `large` is `.10` to `.253`. They must be on when you
+  run `./install connect`, which asks for the addresses in use in networks of up to <!-- searched -->1,022 devices. Others may get another one. The script can take over devices that should keep their address, see
   [Choose the devices that keep their address](switching.md#3-choose-the-devices-that-keep-their-address).
   Routemox takes `.1`, `.2` and `.3` in it, such as `192.168.1.1` to `192.168.1.3`.
   - Your old router may have the gateway's address, because it will be off. Nothing else may have one of these three. The script asks in the
@@ -122,17 +122,19 @@ Your home network works as before, through your old router.
 
 1. If your old router's address does not end in `.1`, change the gateway and DNS server of the Proxmox hosts now. "What you need"
    explains why.
-2. Turn off your old router, or disconnect it.
-3. Connect the modem to the hosts' WAN ports: directly in setups 1 and 2, through the switch in setups 3 and 4.
-   Restart the modem if the router gets no internet access: some modems only serve the first device they see.
-4. On the Proxmox host:
+2. On the Proxmox host, while the old router is still on:
 
    ```sh
    ./install connect
    ```
 
-   The script prints this command with `--host ADDRESS` if the second host is not in the same cluster. It stops if something still has the gateway's
-   address, such as an old router that is on or has become an access point.
+   It asks the network which device has which address, so that devices keep theirs, and then waits for you. At its end, the installation printed this command, with
+   `--host ADDRESS` if the second host is not in the same cluster. If your old router is also the switch between you and the host, or between the two hosts, run it on the host's own
+   screen or in `tmux` (`apt install tmux`): a connection that breaks ends the script, and a new run no longer finds the devices behind that router.
+3. Turn off your old router, or disconnect it. Connect the modem to the hosts' WAN ports: directly in setups 1 and 2, through the switch in
+   setups 3 and 4.
+4. Answer `y`. The script connects the routers. It stops if something still has the gateway's address, such as an old router that is on or has become an access
+   point. Then run it again. Restart the modem if the router gets no internet access: some modems only serve the first device they see.
 5. If your old router's address did not end in `.1`, reconnect every device that uses DHCP: turn its Wi-Fi off and on, or
    unplug its network cable for a moment. Until then, it looks for the gateway at the old address and has no internet access.
 6. Open the web page, such as `https://192.168.1.1`, from your first network. Your browser warns about the self-signed

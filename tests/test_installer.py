@@ -1580,6 +1580,44 @@ def test_going_back_names_the_same_hosts_as_connecting(what):
     assert connect_command(answers, hosts, what) == ("./install", what, "--host", "two")
 
 
+def test_only_a_network_that_the_routers_serve_is_searched_and_the_old_router_is_left_out(monkeypatch):
+    """It may answer for devices in other networks too (proxy ARP)."""
+    old, phone = "00:00:5e:00:53:01", "00:00:5e:00:53:02"
+    found = {"192.168.1.1": old, "192.168.1.50": old, "192.168.1.77": phone}
+    monkeypatch.setattr(installer.around, "in_use", lambda _: dict(found))
+    site, hosts = answered("1")[0].site, FakeHosts()
+    router = argparse.Namespace(site=site)
+    assert installer.with_addresses(hosts, [router]) == {"192.168.1.77": phone}
+    found.clear()  # too large
+    assert installer.with_addresses(hosts, [router]) == {}
+    hosts.facts["one"]["way_out"] = {**hosts.facts["one"]["way_out"], "network": "192.168.7.0/24"}
+    found["192.168.7.5"] = phone
+    assert installer.with_addresses(hosts, [router]) == {}
+    hosts.facts["one"]["way_out"] = None
+    assert installer.with_addresses(hosts, [router]) == {}
+
+
+@pytest.mark.parametrize("link_down, asked", [(True, 2), (False, 0)])
+def test_the_first_connection_asks_which_addresses_are_in_use(monkeypatch, link_down, asked):
+    """Before and after the old router is off. Later, the routers know that themselves."""
+    times, carried = [], []
+    one = {"192.168.1.77": "00:00:5e:00:53:02"}
+    two = {"192.168.1.78": "00:00:5e:00:53:03"}
+    monkeypatch.setattr(installer.around, "in_use", lambda _: times.append(1) or dict(one if len(times) == 1 else two))
+    real, site = looks({100: "a"}, routers=1), answered("1")[0].site
+    monkeypatch.setattr(installer.update, "look", lambda *given: replace(real(*given), site=site))
+    monkeypatch.setattr(installer, "carry_out", lambda steps, hosts: carried.extend(steps) or True)
+    args = argparse.Namespace(container=[], host=[], dry_run=False, yes=True)
+    assert installer.switch(args, FakeHosts(**installed(link_down)), None, True) == 0
+    assert len(times) == asked
+    if asked:
+        assert dict(reversed(pair) for pair in json.loads(carried[0].stdin)) == {
+            "192.168.1.77": "00:00:5e:00:53:02",
+            "192.168.1.78": "00:00:5e:00:53:03",
+        }
+        assert "start" in carried[-1].command[-1]  # connected after that
+
+
 def test_bridges_and_cards_of_guests_are_not_taken_for_the_host_s(tmp_path, monkeypatch):
     """Proxmox makes one for each card of a guest that its firewall filters. It leads to the LAN through cards of the
     guest, and looks as if it led nowhere."""

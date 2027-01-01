@@ -54,6 +54,8 @@ from routemox import (
     event_text,
     generate,
     handover,
+    health,
+    leases,
     link,
     live,
     maintenance,
@@ -68,6 +70,7 @@ from routemox import (
 )
 from routemox import wireguard as vpn
 from routemox.history import ID, MISSING
+from routemox.machine import NOTE
 
 SITE = Path("/") / setup.SITE
 COMMANDS = (
@@ -88,6 +91,7 @@ COMMANDS = (
         "wake",
     ),
     "safe-to-update",
+    "keep-leases",
     *("history", "timeline", "show", "change", "undo", "back", "restore", "confirm", "cancel", "backup", "account"),
     *("lapse", "catch-up", "answer", "new-list", "new-attackers"),
     *(
@@ -315,6 +319,9 @@ def run(args):
     site = settings.load(text)
     if args.command == "watch":
         live.Watch(this_router(), site).forever()
+    if args.command == "keep-leases":  # from the install script: [[MAC address, address]]
+        print(f"{NOTE}{leases.keep(site, json.load(sys.stdin), health.kea)}")
+        return 0
     if args.command == "wait":
         return 0 if live.wait(args.what) else 1
     if args.command == "handover":

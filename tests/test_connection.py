@@ -333,3 +333,10 @@ def test_what_ended_can_be_looked_up_as_long_as_what_was_closed(site):
     said = generate.files(site, "a")["/etc/sysctl.d/60-routemox.conf"]
     for name in ("tcp_timeout_close", "udp_timeout"):
         assert f"net.netfilter.nf_conntrack_{name} = 120\n" in said
+
+
+def test_udp_that_is_in_use_stays_open_for_the_5_minutes_of_rfc_4787(site):
+    assert (
+        "net.netfilter.nf_conntrack_udp_timeout_stream = 300\n"
+        in generate.files(site, "a")["/etc/sysctl.d/60-routemox.conf"]
+    )

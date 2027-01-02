@@ -65,6 +65,7 @@ NUMBERS = {
     "searched": 2 ** (32 - around.LARGEST) - 2,
     "session_hours": accounts.SESSION_SECONDS / 3600,
     "session_days": accounts.LONGEST_SECONDS / 86400,
+    "udp_open": network.SYSCTLS["net.netfilter.nf_conntrack_udp_timeout_stream"] / 60,
     "tries": accounts.Tries.LIMIT,
     "recovery_codes": codes.RECOVERY_CODES,
     "free_codes": codes.Guard.FREE,

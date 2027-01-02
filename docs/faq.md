@@ -16,6 +16,8 @@ These are the four types of [RFC 3489, section 5](https://datatracker.ietf.org/d
 Newer standards describe the two properties separately, because many routers do not fit one of the four types (RFC 5389, section 2). In the terms of RFC 4787,
 Routemox has endpoint-independent mapping, and address and port-dependent filtering. The lab checks both (`lab/services.py`).
 
+**Without traffic,** the public port of a UDP connection that is in use stays assigned for <!-- udp_open -->5 minutes, as RFC 4787 recommends (REQ-5). If there were only a few packets, it is <!-- connection_known -->2 minutes.
+
 **If two devices use the same port at the same time,** such as two consoles with the same game, one of them can get another public port, and not the same one for every
 destination. Its direct connections may then fail, as with a symmetric NAT. Give each device a port of its own if the game allows it. The Xbox has a good setting for that, for every game that uses the Xbox's preferred port: under
 "Advanced settings" of its network settings, "Alternate port selection" replaces the usual UDP port 3074 ([Microsoft](https://docs.xbox.com/build/console-features/networking/game-mesh/preferred-local-udp-multiplayer-port-networking), January 2027).

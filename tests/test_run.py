@@ -73,9 +73,11 @@ def host(tmp_path, monkeypatch):
 
 
 def end(hosts):
-    """What happens to the locks when the script ends in any way."""
+    """What happens to the locks when the script ends in any way: their input ends.
+    The pipe becomes /dev/null and is not closed, because the thread of `beat` may be writing to it at this moment."""
     for _, lock in hosts.held:
-        lock.stdin.close()
+        with open(os.devnull, "wb") as nothing:  # noqa: PTH123
+            os.dup2(nothing.fileno(), lock.stdin.fileno())
         lock.wait(10)
 
 

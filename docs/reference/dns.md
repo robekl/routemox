@@ -87,7 +87,8 @@ public DNS has your public IP address for it (split-horizon DNS).
 
 **DNS rebinding protection:** Unbound drops upstream answers with a private address, because a website could use them to reach devices in
 your networks. If the public records of your own domain contain private addresses, add the domain under "Domains with private addresses"
-(`dns.private_domains`). If those records are CNAMEs, add the domain that they lead to.
+(`dns.private_domains`). If those records are CNAMEs, add the domain that they lead to. "Is a name blocked?" on the same page says when a name lost its
+address this way, and an admin can allow it there. To find out, the router asks the upstream DNS servers for that name once more.
 
 ## DNS interception
 

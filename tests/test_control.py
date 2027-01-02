@@ -13,6 +13,7 @@ import threading
 import time
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 
 import example
 import pytest
@@ -650,12 +651,39 @@ def test_a_viewer_can_look_up_who_blocks_a_name(service, raw, monkeypatch):
     raw["dns"]["blocking"] = {"block": ["ads.example"]}
     (service.changes.folder / "site.yaml").write_text(settings.write(raw))
     said = {"www.ads.example": 3, "fine.example": 0, "alias.example": 3}
-    monkeypatch.setattr(control.health, "code", said.get)
+    spent = []
+    monkeypatch.setattr(control.health, "code", lambda name: spent.append(name) or said.get(name))
+    here = {"fine.example": (True, "what it says"), "x.example": (None, "signed")}
+    monkeypatch.setattr(control.time, "monotonic", lambda: 1000 + 5 * len(spent))
+
+    def hidden(_, name, found, end):
+        assert found is here[name][0]
+        before = 5 * (len(spent) - 1)  # the question to the router's own DNS server takes time too, and it counts
+        assert end == 1000 + before + control.LOOK_UP_SECONDS
+        return here[name][1]
+
+    monkeypatch.setattr(control, "hidden", hidden)
     answer = service.ask("look-up", "viewer", name=" WWW.Ads.Example. ")["ok"]
-    assert answer == {"asked": "www.ads.example", "found": False, "by": "block", "name": "ads.example"}
+    expected = {"asked": "www.ads.example", "found": False, "private": None, "by": "block", "name": "ads.example"}
+    assert answer == expected
     found = {name: service.ask("look-up", name=name)["ok"] for name in ("fine.example", "alias.example", "x.example")}
     assert {a["by"] for a in found.values()} == {None}
     assert [a["found"] for a in found.values()] == [True, False, None]  # the last one: no answer
+    assert [a["private"] for a in found.values()] == ["what it says", None, "signed"]
+
+
+def test_nobody_outside_is_asked_about_what_is_decided_here(service, raw, monkeypatch):
+    raw["dns"] |= {
+        "names": [{"name": "nas.fine.example", "address": "10.10.10.9"}],
+        "blocking": {"block": ["ads.example"]},
+    }
+    (service.changes.folder / "site.yaml").write_text(settings.write(raw))
+    monkeypatch.setattr(control.health, "code", lambda _: 0)
+    monkeypatch.setattr(control, "hidden", mock.Mock(side_effect=AssertionError))
+    assert {service.ask("look-up", name=n)["ok"]["by"] for n in ("nas.fine.example", "ads.example")} == {
+        "record",
+        "block",
+    }
     for bad in (None, "", "a b", "../x", "x" * 300, "10.0.0.1"):
         [problem] = service.ask("look-up", name=bad)["problems"]
         assert problem["where"] == "name"

@@ -9,6 +9,7 @@ import contextlib
 import fcntl
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -16,12 +17,22 @@ import time
 import zlib
 from pathlib import Path
 
-from routemox import download, health
+from routemox import download, health, lookup
 from routemox.download import Useless
-from routemox.generate.dns import LIST_FILE, LIST_ZONE, always_allowed, decides, parents, topmost, zone
+from routemox.generate.dns import (
+    DNS_OVER_TLS_PORT,
+    LIST_FILE,
+    LIST_ZONE,
+    PRIVATE,
+    always_allowed,
+    decides,
+    parents,
+    topmost,
+    zone,
+)
 from routemox.link import Unreachable
 from routemox.machine import read_json, replace, run, write
-from routemox.settings import BLOCKABLE, LIST_URL
+from routemox.settings import BLOCKABLE, DNS_SERVICES, LIST_URL
 
 STATE = "var/lib/routemox/blocklist.json"
 LOCK = "run/routemox/blocklist-lock"
@@ -36,6 +47,7 @@ LEAST_NAMES, MOST_NAMES = 10_000, 300_000
 SHRINK = 0.5  # a list with fewer names than this part of the last one is probably damaged
 BELIEVE_SECONDS = 14 * DAY  # after so long, a much smaller list is probably meant
 LOAD_SECONDS = 60  # it takes 1.3 s (measured); a slow host may need several times that
+LOOK_UP_SECONDS = 10  # no more questions about a name after that: the page gives up after 20
 
 
 def usable(name):
@@ -230,6 +242,40 @@ class Blocklist:
                 if part in known:
                     return {"by": by, "name": part}
         return {"by": None, "name": None}
+
+
+def hidden(site, name, found, end, ask=lookup.ask, ask_over_tls=lookup.ask_over_tls, clock=time.monotonic):
+    """{"name", "address"} if the protection against DNS rebinding took the address of this name away, or None.
+
+    name: the one that the address belongs to, which an exception has to name. Unbound does not say that it dropped
+    something. So if it has no address at all, this asks the upstream DNS servers too.
+
+    found: whether Unbound answered. If it did not, it has no address either, and asking it again only takes time.
+    end: the time by `clock` after which no other question begins."""
+    kinds = (lookup.A, lookup.AAAA)
+    if found and any(ask(name, kind) for kind in kinds):
+        return None
+    services = [DNS_SERVICES[s] for s in site.dns_upstream]
+    servers = [(address, service.hostname) for service in services for address in service.addresses]
+    for kind in kinds:
+        for address, host in servers:
+            if clock() >= end:  # the page waits for this
+                return None
+            answer = ask_over_tls(name, kind, address, host, DNS_OVER_TLS_PORT)
+            if answer is not None:
+                servers = [(address, host)]  # this one answers, so the next question goes to it too
+                for owner, text in answer:
+                    # an address below a name that is allowed already is missing for another reason
+                    if _leads_inside(text) and not set(parents(owner)) & set(site.private_domains):
+                        return {"name": owner, "address": text}
+                break
+    return None
+
+
+def _leads_inside(text):
+    """0.0.0.0 and :: lead nowhere, so nothing is missing: some DNS servers block names that way."""
+    address = ipaddress.ip_address(text)
+    return not address.is_unspecified and any(address in ipaddress.ip_network(net) for net in PRIVATE)
 
 
 def pack(found):

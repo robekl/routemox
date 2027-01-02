@@ -11,18 +11,21 @@ import time
 import urllib.error
 import urllib.request
 import urllib.response
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
-from routemox import blocklist, download, generate, health, settings
+from routemox import blocklist, download, generate, health, lookup, settings
 from routemox.blocklist import Blocklist, Useless
 from routemox.generate import dns
 from routemox.link import Unreachable
 
 NOW = 1_800_000_000
+NEVER = float("inf")
 DAY = 86400
 MANY = [f"ad{i}.example" for i in range(blocklist.LEAST_NAMES)]
 
@@ -76,6 +79,49 @@ def place(tmp_path, raw):
 
 
 # ---- what is taken from the list
+
+
+@pytest.mark.parametrize(
+    ("here", "upstream", "expected"),
+    [
+        ([], {"A": [("home.example", "192.168.1.5")]}, {"name": "home.example", "address": "192.168.1.5"}),
+        ([], {"A": [], "AAAA": [("x.example", "fd00::5")]}, {"name": "x.example", "address": "fd00::5"}),
+        (["192.0.2.1"], {"A": [("x.example", "10.0.0.5")]}, None),  # it has an address, so nobody misses one
+        ([], {"A": [("x.example", "192.0.2.1")]}, None),
+        ([], {"A": [("x.example", "0.0.0.0")], "AAAA": [("x.example", "::")]}, None),  # noqa: S104
+        ([], {"A": [("nas.lab.example.com", "192.168.1.5")]}, None),  # allowed already (tests/data/site.yaml)
+        ([], {"A": [], "AAAA": []}, None),  # a name for email only, for example
+        ([], {}, None),  # no server answers
+    ],
+)
+def test_an_address_that_the_protection_against_rebinding_took_away_is_found(raw, here, upstream, expected):
+    kinds = {lookup.A: "A", lookup.AAAA: "AAAA"}
+
+    def over_tls(name, kind, address, hostname, port):
+        assert (hostname, port) == ("cloudflare-dns.com", 853)
+        return upstream.get(kinds[kind]) if address == "1.0.0.1" else None  # the first one is silent
+
+    site = replace(settings.check(raw), dns_upstream=("cloudflare",))
+    assert blocklist.hidden(site, "x.example", True, NEVER, lambda *_: here, over_tls) == expected
+
+
+@pytest.mark.parametrize(("before", "most"), [(5, 2), (11, 0)])
+def test_nobody_waits_long_for_servers_that_are_silent(raw, before, most):
+    """before: the seconds that the question to the router's own DNS server took"""
+    times = iter(range(before, 1000, 3))  # each question takes 3 seconds
+    asked = []
+    site = replace(settings.check(raw), dns_upstream=("cloudflare", "quad9", "google"))
+    over_tls, clock = lambda *a: asked.append(a), lambda: next(times)
+    end = blocklist.LOOK_UP_SECONDS
+    assert blocklist.hidden(site, "x.example", None, end, lambda *_: [], over_tls, clock) is None
+    assert len(asked) == most
+
+
+def test_a_dns_server_that_did_not_answer_is_not_asked_again(raw):
+    site = replace(settings.check(raw), dns_upstream=("cloudflare",))
+    here, over_tls = mock.Mock(side_effect=AssertionError), lambda *_: [("x.example", "10.0.0.5")]
+    found = blocklist.hidden(site, "x.example", None, NEVER, here, over_tls)
+    assert found == {"name": "x.example", "address": "10.0.0.5"}
 
 
 def test_only_names_that_are_to_be_blocked_are_taken():

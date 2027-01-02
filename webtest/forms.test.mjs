@@ -392,15 +392,29 @@ test("a blocked name can be allowed where it was looked up", async (t) => {
     assert.equal(status.querySelectorAll(".problem").length, 1);
     close();
   }
-  const own = structuredClone(settings);
-  own.dns.blocking = { ...own.dns.blocking, enabled: false, block: ["mine.example"] };
-  const only = await visit(t, "services", own); // names of one's own count without the list
-  assert.notEqual(only.root.querySelector("[data-where='name']"), null);
-  only.close();
-  own.dns.blocking.block = [];
-  const { root, close } = await visit(t, "services", own); // off, so there is nothing to look up
-  assert.equal(root.querySelector("[data-where='name']"), null);
-  close();
+});
+
+test("a name whose private address was removed can be allowed where it was looked up", async (t) => {
+  const off = structuredClone(settings); // the protection works without the blacklist
+  off.dns.blocking = { ...off.dns.blocking, enabled: false, block: [] };
+  for (const [role, buttons] of [["admin", 1], ["viewer", 0]]) {
+    const { root, close } = await visit(t, "services", off, role);
+    const form = root.querySelector("[data-where='name']").closest("form"), status = form.querySelector("[role='status']");
+    enter(form.querySelector("input"), "alias.example");
+    answers["look-up"] = { ok: { asked: "alias.example", found: true, private: { name: "home.example", address: "10.0.0.5" }, by: null, name: null } };
+    await save(form);
+    assert.equal(status.querySelector("[data-private]").dataset.private, "home.example");
+    assert.equal(status.querySelectorAll("button").length, buttons);
+    if (buttons) {
+      asked.length = 0;
+      click(status.querySelector("button"));
+      await settle();
+      const { dns } = asked.find(([action]) => action === "change")[1].settings;
+      assert.deepEqual(dns, { ...off.dns, private_domains: [...off.dns.private_domains, "home.example"] });
+      for (const box of document.querySelectorAll("dialog")) box.close();
+    }
+    close();
+  }
 });
 
 test("someone who looked up a name is told only what they can do here", async (t) => {

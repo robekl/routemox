@@ -58,7 +58,7 @@ function emailCard(opened, admin) {
   }, () => (user.value || password.value ? { email_login: { user: user.value.trim(), password: password.value } } : {}));
 }
 
-// Something does not work, and blocking may be why. Nothing is kept about what anyone looks up.
+// Something does not work, and blocking or the protection against DNS rebinding may be why. Nothing is kept about what anyone looks up.
 function lookUp(opened, admin, active) {
   const name = input("", { inputmode: "url", placeholder: "www.example.com" }), said = h("div", { role: "status" });
   const allow = (asked) => {
@@ -66,6 +66,11 @@ function lookUp(opened, admin, active) {
     blocking.block = blocking.block.filter((n) => n !== asked);
     blocking.allow.push(asked);
     return change(draft, `Never block: ${asked}`);
+  };
+  const trust = (domain) => {
+    const draft = copy(opened);
+    draft.settings.dns.private_domains.push(domain);
+    return change(draft, `Allow private addresses: ${domain}`);
   };
   const form = h("form", { class: "card", novalidate: true, "data-asks": true }, h("h2", {}, "Is a name blocked?"),
     h("p", { class: "quiet" }, "If a page or an app does not work, enter its name here."),
@@ -76,6 +81,13 @@ function lookUp(opened, admin, active) {
     if (!answer) return;
     const { ok } = answer;
     if (!ok) { said.replaceChildren(h("p", { class: "problem" }, answer.problems ? problemText(answer.problems[0]) : answer.refused[0].text)); return; }
+    if (ok.private) {
+      const { name: owner, address } = ok.private;
+      said.replaceChildren(h("p", { "data-private": owner }, `${ok.asked} leads to the private address ${address}. The protection against DNS rebinding removes it, so devices get no address.`),
+        h("p", {}, `${admin ? "Allow" : "An administrator can allow"} it only if you know why ${owner} leads into your own networks, for example because it belongs to a server at home.`),
+        admin ? h("div", { class: "buttons" }, button("Allow private addresses", () => trust(owner), { "aria-label": `Allow private addresses: ${owner}` })) : "");
+      return;
+    }
     const below = ok.name === ok.asked ? "" : `, because ${ok.name} is`, unsure = !ok.by && ok.found === false;
     const none = { true: `No, ${ok.asked} is not blocked, and DNS finds it.`, false: `${ok.asked} is on no list, but DNS does not find it. Either it does not exist, or it leads to a name that is blocked.` }[ok.found] ?? `No list has ${ok.asked}, but DNS gives no answer about it now.`;
     // what to do about it: only what this person can do on this router
@@ -126,7 +138,7 @@ export async function services(place, state) {
       field("Intercept DNS queries to other servers", answers, { where: "dns.intercept.enabled", help: "Some devices and apps use a DNS server of their own, so ad blocking and local names do not work for them. With this on, the router answers those queries itself (port 53). DNS over TLS or HTTPS is not affected. Leave out a recursive resolver of your own, under Advanced options." }),
       leftOut("dns.intercept", nets, devices, ["Devices in these networks may use any DNS server.", "Leave out a recursive resolver of your own, such as Pi-hole with Unbound, and any device that needs a certain DNS server."]),
     ], (d) => { d.dns.intercept = { enabled: answers.checked, networks_left_out: picked(nets), devices_left_out: picked(devices) }; }),
-    s.dns.blocking.enabled || s.dns.blocking.block.length ? lookUp(opened, admin, state.active) : "",
+    lookUp(opened, admin, state.active),
     card(opened, admin, "DNS names for DHCP clients", "DNS names for DHCP clients", [
       field("Add DHCP clients to DNS", names, { where: "dns.dhcp_names.enabled", help: `A device that calls itself “laptop” can be reached as laptop.${s.domain}. Reservations and local DNS records come first. If several devices have the same name, the network that comes first under Networks wins, and then the device that renewed its lease last.` }),
       advanced(group("Networks left out", "dns.dhcp_names.networks_left_out", unnamed.map(([name, c]) => field(name, c)), { help: "Devices in these networks get no DNS name, except those with a reservation." })),

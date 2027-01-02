@@ -1,6 +1,8 @@
 """DNS questions to a server of one's choice, with packets as RFC 1035 describes them."""
 
+import io
 import struct
+from unittest import mock
 
 import pytest
 
@@ -32,6 +34,60 @@ def test_addresses_names_and_texts():
     pieces = b"\x03one\x03two"
     assert lookup.read(answer(asked, (16, pieces), (16, b"\x01x")), asked, lookup.TXT) == ["onetwo", "x"]
     assert lookup.read(answer(asked), asked, lookup.TXT) == []
+
+
+def test_an_address_behind_an_alias_belongs_to_the_other_name():
+    asked = lookup.question("www.example.com", lookup.AAAA)
+    packet = answer(asked, (5, text("home.example.org")), count=2)
+    address = bytes.fromhex("fd00") + bytes(13) + b"\x05"
+    packet += text("home.example.org") + struct.pack(">HHIH", lookup.AAAA, 1, 60, 16) + address
+    assert lookup.records(packet, asked, lookup.AAAA) == [("home.example.org", "fd00::5")]
+
+
+class Secure:
+    """A server for DNS over TLS, without the TLS: what it says comes with its length first."""
+
+    def __init__(self, says):
+        self.says, self.sent = says, b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def sendall(self, data):
+        self.sent += data
+
+    def makefile(self, _):
+        return io.BytesIO(self.says(self.sent[2:]))
+
+
+@pytest.mark.parametrize(
+    ("cut", "expected"), [(None, [("example.com", "10.0.0.5")]), (20, None), (0, None)], ids=("whole", "cut", "nothing")
+)
+def test_a_question_over_tls(monkeypatch, cut, expected):
+    def says(asked):
+        packet = answer(asked, (lookup.A, bytes([10, 0, 0, 5])))
+        return (struct.pack(">H", len(packet)) + packet)[:cut]
+
+    server, asked_for = Secure(says), []
+    monkeypatch.setattr(lookup.socket, "create_connection", lambda where, _: asked_for.append(where) or server)
+
+    class Context:
+        def wrap_socket(self, one, server_hostname):
+            asked_for.append(server_hostname)
+            return one
+
+    monkeypatch.setattr(lookup.ssl, "create_default_context", Context)
+    assert lookup.ask_over_tls("example.com", lookup.A, "192.0.2.1", "dns.example", 853) == expected
+    assert asked_for == [("192.0.2.1", 853), "dns.example"]
+    assert int.from_bytes(server.sent[:2]) == len(server.sent) - 2
+
+
+def test_a_server_for_dns_over_tls_that_does_not_answer(monkeypatch):
+    monkeypatch.setattr(lookup.socket, "create_connection", mock.Mock(side_effect=OSError))
+    assert lookup.ask_over_tls("example.com", lookup.A, "192.0.2.1", "dns.example", 853) is None
 
 
 def test_what_is_no_answer_to_the_question():

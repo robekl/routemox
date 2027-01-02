@@ -42,7 +42,7 @@ from routemox import (
 from routemox.accounts import ADMIN, VIEWER
 from routemox.apply import role
 from routemox.blocked import Blocked
-from routemox.blocklist import Blocklist
+from routemox.blocklist import LOOK_UP_SECONDS, Blocklist, hidden
 from routemox.change import CUSTOM, EMAIL_LOGIN, HOST_KEY, Changes, Refused
 from routemox.handover import ACTIVE, Refusal
 from routemox.history import MISSING, tidy
@@ -366,11 +366,16 @@ class Control:
 
     def look_up(self, given, asker):
         """Is this name blocked, and by what? found: what the DNS server says. A name that is on no list may be blocked
-        all the same, because it leads to one that is."""
+        all the same, because it leads to one that is. private: see `hidden`."""
         name = str(given.get("name") or "").strip().lower().rstrip(".")
         if not settings.BLOCKABLE.fullmatch(name):
             raise settings.SettingsError([settings.Problem("name", "bad-hostname", name)])
-        return {"asked": name, "found": {0: True, 3: False}.get(health.code(name)), **Blocklist(self.changes).why(name)}
+        end = time.monotonic() + LOOK_UP_SECONDS
+        found, why = {0: True, 3: False}.get(health.code(name)), Blocklist(self.changes).why(name)
+        # Unbound may also call an answer without its private address forged, if the domain is signed (DNSSEC)
+        ours = why["by"] in ("record", "block", "list")  # then nobody outside is asked
+        private = None if ours or found is False else hidden(self.changes.site(), name, found, end)
+        return {"asked": name, "found": found, "private": private, **why}
 
     def tailscale(self, given, asker):
         """How far each router is, and the link to sign it in. Only for an admin: who opens the link decides whose

@@ -42,6 +42,20 @@ grade on an Xbox may then become "Open". On a PlayStation, "Type 2" is the norma
 `ip -4 address show wan` on the active router shows a private address, or one from 100.64.0.0/10. No setting in Routemox can change that, and a port forward in
 Routemox alone does not help. Shared addresses do not affect IPv6.
 
+## The maker says that I must open ports. Do I?
+
+Almost never. Most such lists, for example those for cameras, doorbells, video calls and smart home devices, name the ports that the device uses **on the internet**. The device begins these connections itself, and
+the answers come back through them. Routemox allows that in every network that has internet access, so there is nothing to set up. Do not forward large ranges of ports to a camera or a
+doorbell: then anybody on the internet could reach it there.
+
+**You need a port forward only if somebody outside has to begin the connection:**
+
+- a game or a server that you host at home,
+- a console or a game that asks for a direct connection and reports a strict NAT, see above,
+- your own way in from outside, unless you use WireGuard or Tailscale.
+
+**Telephones that use the internet (SIP)** usually need none either, but a telephone system of your own may. The makers often ask to turn off "SIP ALG", a function that changes call packets on the way. Routemox does not have one, so there is nothing to turn off.
+
 ## Is automatic port mapping (NAT-PMP and PCP) secure enough?
 
 Yes, within the limits that Routemox sets. It is off after the installation, and when you turn it on:

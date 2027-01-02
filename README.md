@@ -162,7 +162,7 @@ cd routemox
 | [Installing](docs/install.md) | What you need, the four setups, step by step, and how to go back |
 | [Tailscale](docs/tailscale.md) | Reaching the routers from anywhere |
 | [Looking after the routers](docs/maintenance.md) | Updating and going back, automatic backup, a lost router, and moving one to another host |
-| [Questions](docs/faq.md) | NAT type, automatic port mapping, and why there is no UPnP |
+| [Questions](docs/faq.md) | NAT type, whether you must open ports, automatic port mapping, and why there is no UPnP |
 | [Comparison](docs/comparison.md) | Routemox beside OPNsense, pfSense, OpenWrt, UniFi and others |
 
 | For those who want to know more | |

@@ -44,7 +44,7 @@ This applies to every text: the web page, the install script, messages, document
 - **The name is Routemox**, with one capital, as Proxmox writes its own. Folders, commands and services: `routemox`.
 - **Say exactly what is meant,** so that nobody has to look back or guess. A number has its unit ("less than 10 seconds", not "less than 10"). A table row, a list item and
   a section can be understood without the one before. Name the thing again instead of writing "the same", "as above" or "here
-  too", and instead of "it" when more than one thing could be meant. Say who does what. "Internet access is interrupted" is true; "the internet
+  too", and instead of "it" when more than one thing could be meant. Say which person, program or device does what, and keep "who" for people. "Internet access is interrupted" is true; "the internet
   pauses" is not. Words such as "everything" and "never" need their exceptions.
 - **Documents say what is there,** in a positive way. Risks and tradeoffs are said clearly. Plans and working notes do not belong in
   this repository.

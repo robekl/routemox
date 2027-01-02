@@ -119,8 +119,8 @@ to a host there, even if a port forward would let them in. Such an address is fo
 
 - **Still accepted:** answers, ICMP errors from a provider's routers with private addresses, and the provider's DHCP server.
 - **Not on the list:** documentation addresses such as `192.0.2.0/24`, because the lab uses them as its internet.
-- **Turn it off** if your provider reaches the router from private addresses, for example for monitoring. Also turn it off if the
-  provider's box passes its public address on to the router (IP passthrough) and devices behind that box use your port forwards.
+- **Turn it off** if your provider reaches the router from private addresses, for example for monitoring. Also turn it off if your
+  provider's router passes the public address on to Routemox (IP passthrough) and devices connected to your provider's router use your port forwards.
 
 The ranges come from the IANA IPv4 and IPv6 Special-Purpose Address Registries, read in December 2026.
 

@@ -21,8 +21,8 @@ destination. Its direct connections may then fail, as with a symmetric NAT. Give
 "Advanced settings" of its network settings, "Alternate port selection" replaces the usual UDP port 3074 ([Microsoft](https://docs.xbox.com/build/console-features/networking/game-mesh/preferred-local-udp-multiplayer-port-networking), January 2027).
 
 **To test your own connection,** open the very useful [whatsmynat.com](https://whatsmynat.com) in a browser at home, or use the network test of the console. whatsmynat.com belongs to somebody else: it
-asks public STUN servers for your public address and port, and its own server then tries to reach that port. The result counts for the whole way to the internet, so a second NAT at your
-provider changes it too.
+asks public STUN servers for your public address and port, and its own server then tries to reach that port. The result counts for the whole way to the internet, so CGNAT at your
+provider, or a router between the modem and Routemox, changes it too.
 
 IPv6 has no NAT. The firewall still drops what nobody inside asked for.
 
@@ -39,7 +39,7 @@ Yes, for nearly everything:
 **If something has to be reachable from outside,** such as a game that you host, open that one port: add a port forward on the page "Port forwards". The
 grade on an Xbox may then become "Open". On a PlayStation, another great console, "Type 2" is the normal result behind a router.
 
-**If a console shows the strict grade,** look for a second NAT first: a provider's box that is a router itself, or a provider that shares one public address among several customers (CGNAT). Then
+**If a console shows the strict grade,** look for a second NAT first: your provider's router in front of Routemox, or CGNAT, with which a provider shares one public address among several customers. Then
 `ip -4 address show wan` on the active router shows a private address, or one from 100.64.0.0/10. No setting in Routemox can change that, and a port forward in
 Routemox alone does not help. Shared addresses do not affect IPv6.
 

@@ -9,12 +9,12 @@ go back to it afterward.
 | You have | What to do |
 |---|---|
 | A modem, and a router of your own | Routemox takes the place of the router. The modem stays as it is |
-| One box from your provider that is modem, router and Wi-Fi | If it has a bridge mode, see "A provider's box with a bridge mode". If not, see "Behind another router" |
-| Internet access that needs a user name and a password (PPPoE) | PPPoE will be supported in a future version. Until then, Routemox works behind a box that signs in by itself, see "Behind another router" |
+| A router from your provider that is also modem and Wi-Fi | If it has a bridge mode, see "Your provider's router has a bridge mode". If not, see "Behind another router" |
+| Internet access that needs a user name and a password (PPPoE) | PPPoE will be supported in a future version. Until then, Routemox works behind a router that signs in by itself, see "Behind another router" |
 | A provider that names a VLAN ID for the internet connection | Make the WAN bridge VLAN-aware, and enter that ID when the script asks for the VLAN ID of the WAN |
 | A router of your own that is also your Wi-Fi or your switch | Keep it for that, see "Keep the old router for Wi-Fi" |
-| A mesh Wi-Fi system that is also your router | Set it to access point mode, often called bridge mode there, see "Keep the old router for Wi-Fi". Several Google Nest Wifi or Google Wifi devices together do not have that mode, see ["Before you choose access point mode"](#before-you-choose-access-point-mode) |
-| A provider's box that also does your telephone or TV | Ask the provider what works in bridge mode, see ["Telephone and TV of your provider"](#telephone-and-tv-of-your-provider). If in doubt, leave it a router |
+| A mesh Wi-Fi system that is also your router | Set the mesh system to access point mode, which its makers often call bridge mode, see "Keep the old router for Wi-Fi". Several Google Nest Wifi or Google Wifi devices together do not have that mode, see ["Before you choose access point mode"](#before-you-choose-access-point-mode) |
+| A router from your provider that also does your telephone or TV | Ask the provider what works in bridge mode, see ["Telephone and TV of your provider"](#telephone-and-tv-of-your-provider). If in doubt, let your provider's router stay a router |
 | A router in a virtual machine on this Proxmox host | See "The old router is a virtual machine" |
 | Only one network port in the Proxmox host | You need a managed switch, see "What you need" in the [install guide](install.md#what-you-need) |
 
@@ -88,8 +88,8 @@ yours:
 | You have | Instead of turning it off |
 |---|---|
 | A router that stays as Wi-Fi or switch | "Keep the old router for Wi-Fi" |
-| A provider's box with a bridge mode | "A provider's box with a bridge mode" |
-| A provider's box that stays a router | "Behind another router" |
+| A router from your provider with a bridge mode | "Your provider's router has a bridge mode" |
+| A router from your provider that stays a router | "Behind another router" |
 | A virtual machine | "The old router is a virtual machine" |
 
 **Afterward,** make the port forwards and the other networks again, on the pages "Port forwards" and "Networks". Then check:
@@ -159,41 +159,41 @@ first, or it will be in the way of the gateway.
 page from the computer with the static address, turn off access point mode or turn its DHCP server on again, and give it its old address. If you cannot
 reach its page, reset it to factory settings and load the settings that you saved.
 
-## A provider's box with a bridge mode
+## Your provider's router has a bridge mode
 
-In bridge mode, sometimes called modem mode, the box is only a modem. Its Wi-Fi and most of its network ports usually stop working then, so you need an
+In bridge mode, sometimes called modem mode, your provider's router is only a modem. Its Wi-Fi and most of its network ports usually stop working then, so you need an
 access point and a switch of your own.
 
-1. **Before you change over,** find out how to turn bridge mode on, and how to turn it off again without internet access.
-2. **When you change over,** turn it on and unplug every cable from the box. Then connect only one: from the port that the provider names for bridge mode
+1. **Before you change over,** find out how to turn bridge mode on, and how to turn bridge mode off again without internet access.
+2. **When you change over,** turn bridge mode on and unplug every cable from your provider's router. Then connect only one cable: from the port that the provider names for bridge mode
    to the WAN port of the Proxmox host, or to the switch in setups 3 and 4.
-3. **Restart the box.**
+3. **Restart your provider's router.**
 
 **To go back:** turn bridge mode off, and plug the cables in as before.
 
 ## Behind another router
 
-If your provider's box has to stay a router, Routemox works behind it.
+If your provider's router has to stay a router, Routemox works behind it.
 
-- **The two networks must be far apart:** the first two numbers of their addresses must differ. If you keep `192.168.1.0/24` at home, the box
-  cannot use any network that begins with `192.168`. Change the network of the box when you change over, for example to `172.31.255.0/24`.
-  Before that, your devices are still in it.
-- **Only one cable goes from the box to your network:** from one of its LAN ports to the WAN port of the Proxmox host, or to the switch in setups 3 and 4. Move all
+- **The two networks must be far apart:** the first two numbers of their addresses must differ. If you keep `192.168.1.0/24` at home, your provider's router
+  cannot use any network that begins with `192.168`. Change the network of your provider's router when you change over, for example to `172.31.255.0/24`.
+  Before that, your devices are still in that network.
+- **Only one cable goes from your provider's router to your network:** from a LAN port of your provider's router to the WAN port of the Proxmox host, or to the switch in setups 3 and 4. Move all
   other cables to your own switch. Otherwise two routers give out addresses in one network, and some devices go around Routemox. The provider's TV box and telephone can
-  stay connected to the provider's box.
-- **Turn off the Wi-Fi of the box,** and use an access point of your own. Devices in the Wi-Fi of the box would be outside Routemox's networks.
-- **For port forwards and WireGuard,** the box must pass the ports on to Routemox. Some boxes can pass on everything ("exposed host", "DMZ host" or "IP
+  stay connected to your provider's router.
+- **Turn off the Wi-Fi of your provider's router,** and use an access point of your own. Devices in the Wi-Fi of your provider's router would be outside Routemox's networks.
+- **For port forwards and WireGuard,** your provider's router must pass the ports on to Routemox. Some routers can pass on everything ("exposed host", "DMZ host" or "IP
   passthrough").
 
-**To go back:** connect a computer directly to the box, which gives it an address. Give the box its old network, turn its Wi-Fi on, and plug the cables in
+**To go back:** connect a computer directly to your provider's router, which gives the computer an address. Give your provider's router its old network, turn its Wi-Fi on, and plug the cables in
 as before. If you cannot reach its page, reset it to factory settings.
 
 ### Telephone and TV of your provider
 
-Some providers send TV to their TV box as multicast (IGMP), in a VLAN of its own, or only through their own router. Such TV stays at the provider's box:
+Some providers send TV to their TV box as multicast (IGMP), in a VLAN of its own, or only through their own router. Such a TV box stays connected to your provider's router:
 
-- **Ask the provider** before you change over: "Does the TV box need multicast, a VLAN of its own, or your router? Does the telephone work if your box is in bridge mode?"
-- **If it does need one of these,** leave the provider's box a router, and the TV box and the telephone connected to it. Everything else moves behind Routemox.
+- **Ask the provider** before you change over: "Does the TV box need multicast, a VLAN of its own, or your router? Does the telephone work if your router is in bridge mode?"
+- **If the TV box or the telephone needs one of these,** let your provider's router stay a router, and leave the TV box and the telephone connected to your provider's router. Everything else moves behind Routemox.
 - **TV over the internet,** such as the app of a streaming service, needs nothing of this.
 
 ## The old router is a virtual machine

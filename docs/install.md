@@ -31,7 +31,7 @@ traffic between your networks. Devices keep their addresses.
 
 - **An internet connection with DHCP or a static IPv4 address.** IPv6 uses DHCPv6 with prefix delegation.
 - **A switch and a Wi-Fi access point.** Routemox replaces only the router. If your old router is also your Wi-Fi or your
-  switch, get those first, or set the old router to access point mode.
+  switch, get an access point or a switch first, or set the old router to access point mode.
 - **The network your Proxmox hosts are in now.** Use the same one for Routemox, and devices with a static address keep it.
   Devices that use DHCP keep theirs if it is in the DHCP range that you choose: `standard` is `.10` to `.99`, and `large` is `.10` to `.253`. They must be on when you
   run `./install connect`, which asks for the addresses in use in networks of up to <!-- searched -->1,022 devices. Others may get another one. The script can take over devices that should keep their address, see

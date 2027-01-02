@@ -84,7 +84,7 @@ host's key.
    ends with an error (401) about `enterprise.proxmox.com`. That does no harm here: git comes from Debian.
 
    ```sh
-   git clone --branch 13.3 https://github.com/robekl/routemox
+   git clone --branch 13.4 https://github.com/robekl/routemox
    cd routemox
    ```
 

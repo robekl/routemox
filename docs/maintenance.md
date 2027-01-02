@@ -12,7 +12,7 @@ git checkout "$(git tag --sort=-version:refname | head -n 1)"
 ./install update
 ```
 
-The second line takes the newest release. To take another one, write its number there, such as `git checkout 13.3`. If you use the branch `main`, run `git pull` instead: it can be ahead of the newest release.
+The second line takes the newest release. To take another one, write its number there, such as `git checkout 13.4`. If you use the branch `main`, run `git pull` instead: it can be ahead of the newest release.
 
 ![The four steps: copy and check the new version, update the idle router, hand over to it, update the other one.](images/update.png)
 

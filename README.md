@@ -150,7 +150,7 @@ port for each host is enough. If you replace another router, [start here](docs/s
 prepare. Then, as root on the Proxmox host:
 
 ```sh
-git clone --branch 13.3 https://github.com/robekl/routemox
+git clone --branch 13.4 https://github.com/robekl/routemox
 cd routemox
 ./install --dry-run   # asks its questions and only lists what it would do
 ./install             # installs after a yes. Your existing router keeps working

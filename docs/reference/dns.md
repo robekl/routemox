@@ -159,7 +159,7 @@ installation (`time.intercept`). Networks and devices are left out as for DNS in
 
 ## Device discovery (mDNS)
 
-Apps find printers, televisions and speakers by mDNS (Bonjour, AirPlay, Google Cast), which stays in one network by design (RFC 6762,
+Many apps find printers, Chromecasts, Apple TVs and other devices by mDNS, the well-designed standard behind Bonjour, AirPlay and Google Cast. It stays in one network by design (RFC 6762,
 section 3). With device discovery, the active router passes mDNS on between the networks that you choose. It is off after the
 installation (`mdns`).
 
@@ -167,6 +167,8 @@ installation (`mdns`).
   that lets guests use a printer, only the printer's own responses reach the guests, over IPv4.
 - **Finding is not reaching.** An app that finds a device but cannot use it needs access under "May reach", or an exception. A few devices
   also open connections back to the phone; then the device's network needs access to the phone's network.
+- **Not every app uses mDNS.** Some look for their devices with SSDP or a broadcast, which the router does not pass on, such as those for Roku players, and for Kasa and Tuya plugs. Sonos says that its app and its
+  speakers must be in the same network. Put such a device and the phones that use it into one network.
 - **Connect only networks whose devices you trust that far.** mDNS has no authentication, and the router passes responses on unchanged. A
   device in a network that the home network may reach can claim to be a printer, or answer for the name of another device. With an
   exception for a printer, any device in the printer's network can do so with the printer's address.

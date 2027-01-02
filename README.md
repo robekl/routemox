@@ -104,7 +104,7 @@ computer of its own.
 | **Pausing a device** | Take internet access from a device for 30 or 60 minutes, or until you allow it again. The device still reaches your networks. |
 | **Wake-on-LAN** | Wake a computer from the list of devices, also from outside through Tailscale. |
 | **Maintenance mode** | Keeps one router on standby while you work on it or on its Proxmox host. |
-| **Device discovery** | Optional: phones find printers, televisions and speakers in another network (mDNS), but only those that they may reach. |
+| **Device discovery** | Optional: phones find devices in another network by mDNS, such as Chromecasts, Apple TVs and many printers, but only those that they may reach. |
 | **DNS and NTP interception** | Optional: the router also answers queries that devices send to other DNS servers or time servers. |
 | **Traffic shaping** | Optional: CAKE (SQM) keeps the queue on the WAN short in both directions, so latency stays low during large transfers. Live graphs show the queue delay and the dropped packets, for uploads in each of CAKE's four tins. |
 | **NTP and email** | A time server, and an outgoing mail relay for printers and other devices. |

@@ -11,12 +11,14 @@ the test has it too, and a lab that an older version set up is noticed.
 
 import contextlib
 import fcntl
+import functools
 import ipaddress
 import json
 import re
 import subprocess
 import sys
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from drill import TARGETS, pct
@@ -49,6 +51,7 @@ NAMES = {
     **{number: f"routemox-{router}" for router, number in ROUTERS.items()},
 }
 FRESH_SECONDS = 3
+RELEASE = "https://deb.debian.org/debian/dists/{}/Release"
 
 
 def run(*command, stdin=None):
@@ -185,7 +188,35 @@ def settings():
     return [] if any(meaning.same(now, one) for one in fresh) else ["the settings are not those of the installation"]
 
 
-LOOKS = (containers, provider, routers, settings, devices)
+@functools.cache
+def newest(codename):
+    """The newest point release of this Debian version, or None: testing has no number."""
+    with urllib.request.urlopen(RELEASE.format(codename), timeout=10) as answer:  # noqa: S310
+        found = re.search(r"^Version: (\S+)$", answer.read(4096).decode(), re.M)
+    return found and found[1]
+
+
+def behind():
+    """{container: what is wrong} for each that does not have the newest point release of Debian."""
+    look = ". /etc/os-release; echo $VERSION_CODENAME; cat /etc/debian_version"
+    found = {}
+    for number, said in zip(NAMES, at_once(lambda n: inside(n, "sh", "-c", look)[1].split(), NAMES), strict=True):
+        if len(said) != 2:  # noqa: PLR2004
+            found[number] = f"{NAMES[number]} does not say which Debian it has"
+        elif (wanted := newest(said[0])) not in (None, said[1]):
+            found[number] = f"{NAMES[number]} has Debian {said[1]}, and {wanted} is out"
+    return found
+
+
+def debian():
+    """A result on an older point release does not count: nobody runs that."""
+    try:
+        return list(behind().values())
+    except OSError as error:
+        return [f"Debian does not tell its newest version: {error}"]
+
+
+LOOKS = (containers, debian, provider, routers, settings, devices)
 
 
 def problems():
@@ -203,6 +234,11 @@ def active():
 
 def repair():
     """Only after `containers` has found nothing: then all five are the lab's."""
+    with contextlib.suppress(OSError):
+        for number in behind():
+            if number not in ROUTERS.values():  # `debian` tells about them: an update restarts what the tests measure
+                run(*pct("exec", number, "sh", "-c", lab.UPGRADE))
+                run(*pct("reboot", number))
     if provider():
         step = lab.provider_settings(None)
         run(*step.command, stdin=step.stdin)

@@ -64,6 +64,7 @@ What a lab that is ready has:
 | Part | What `lab/ready.py` looks for |
 |---|---|
 | Containers | All five have the numbers and names of `lab/names.py`, and run. The routers have cards only in the lab's networks, so a real router is never taken for one of them |
+| Debian | All five have the newest point release. `repair` updates the provider and the two devices. For a router, run `apt-get update && apt-get full-upgrade` in its container |
 | Pretend provider | Its files are those of `lab/lab.py` in this version, its services run, and it has a route to every IPv6 block that it may hand out |
 | Routers | One is active, the other one stands by, and neither has a fault. Same program, same settings, leases synced, no change that waits, no maintenance |
 | Settings | Those of the installation, so nothing that an earlier test or a try by hand left |

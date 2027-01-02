@@ -222,6 +222,7 @@ class Lab:
                 ready.answers(2, {"host": "h", "bridge": "b", "storage": "s"})["site"]
             ),
             ("is-active",): "active\n",
+            ("debian_version",): "trixie\n13.10\n",
             **{(path,): text for path, text in lab.PROVIDER_FILES.items()},
         }
         for number, net in ((ready.HOME, ready.HOME_NET), (ready.GUEST, ready.GUEST_NET)):
@@ -255,6 +256,7 @@ def made(scripts, monkeypatch):
     monkeypatch.setattr(ready, "mine", lambda: {"host": "h", "other": "o", "bridge": "b", "storage": "s"})
     found = Lab(ready, scripts["lab"], 1000.0)
     monkeypatch.setattr(ready, "run", found.run)
+    monkeypatch.setattr(ready, "newest", lambda codename: {"trixie": "13.10"}.get(codename))
     return found
 
 
@@ -303,6 +305,24 @@ def test_a_real_router_with_the_number_and_the_name_of_the_labs_is_left_alone(ma
     monkeypatch.setattr(made.ready.sys, "argv", ["ready.py", "repair"])
     assert made.ready.main()
     assert not [words for words in made.ran if words.startswith("pct") and words.split()[1] not in ("config", "status")]
+
+
+def test_a_debian_version_without_a_number_is_never_behind(made):
+    made.says[("debian_version",)] = "forky\nforky/sid\n"
+    assert made.ready.debian() == []
+
+
+def test_without_an_answer_from_debian_the_lab_is_not_ready(made, monkeypatch):
+    monkeypatch.setattr(made.ready, "newest", mock.Mock(side_effect=OSError))
+    assert len(made.ready.debian()) == 1
+
+
+def test_a_repair_updates_the_provider_and_the_devices_and_no_router(made, monkeypatch):
+    made.says[("debian_version",)] = "trixie\n13.9\n"
+    monkeypatch.setattr(made.ready, "calm", lambda _: True)
+    made.ready.repair()
+    updated = {n for n in made.names if any(f"exec {n} " in c and "full-upgrade" in c for c in made.ran)}
+    assert updated == {made.ready.PROVIDER, made.ready.HOME, made.ready.GUEST}
 
 
 def test_a_repair_without_an_active_router_ends_and_leaves_the_rest_to_be_told(made, monkeypatch, tmp_path):
@@ -358,6 +378,8 @@ def change(made, key, edit):
     [
         ("containers", lambda m: m.names.update({m.ready.HOME: "somebody-elses"})),
         ("containers", lambda m: m.dead.add(m.ready.PROVIDER)),
+        ("debian", lambda m: m.says.update({("debian_version",): "trixie\n13.9\n"})),
+        ("debian", lambda m: m.says.update({("debian_version",): ""})),
         (
             "provider",
             lambda m: change(m, ("route show",), lambda r: [*r[:1], {**r[1], "dst": "2001:db8:7700:100::/56"}]),

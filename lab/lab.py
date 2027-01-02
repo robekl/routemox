@@ -138,6 +138,10 @@ WantedBy=multi-user.target
 """,
 }
 
+UPGRADE = (  # the files that the lab changed stay as they are, and nothing asks
+    "export DEBIAN_FRONTEND=noninteractive; apt-get -q update && "
+    "apt-get -qy -o Dpkg::Options::=--force-confold full-upgrade"
+)
 WAIT = "for i in $(seq 60); do getent hosts deb.debian.org >/dev/null && exit 0; sleep 1; done; exit 1"
 
 
@@ -194,8 +198,8 @@ def provider_settings(host):
 
 def provider(host, chosen):
     install = (
-        "export DEBIAN_FRONTEND=noninteractive; printf '#!/bin/sh\\nexit 101\\n' >/usr/sbin/policy-rc.d; "
-        "chmod 755 /usr/sbin/policy-rc.d; apt-get -q update && apt-get -qy install --no-install-recommends "
+        "printf '#!/bin/sh\\nexit 101\\n' >/usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; "
+        f"{UPGRADE} && apt-get -qy install --no-install-recommends "
         "kea-dhcp4-server kea-dhcp6-server radvd nftables tcpdump iperf3 && rm -f /usr/sbin/policy-rc.d"
     )
     return [

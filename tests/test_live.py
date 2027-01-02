@@ -483,6 +483,7 @@ def test_new_lists_of_attackers_are_asked_for(watch, raw, monkeypatch, tmp_path,
 def test_every_step_looks_after_the_attackers_and_tells_which_lists_are_here(raw, calls, monkeypatch):
     w = live.Watch("a", load({**raw, "routers": 1}))
     monkeypatch.setattr(live.attackers, "there", lambda _: "the id")
+    monkeypatch.setattr(live, "connected", lambda: False)
     for name in ("look_after_truth", "look_after_settings", "look_after_list", "ipv6", "in_step"):
         monkeypatch.setattr(w, name, lambda *_: {})
     monkeypatch.setattr(w, "chosen", lambda *_: "chosen")
@@ -491,7 +492,7 @@ def test_every_step_looks_after_the_attackers_and_tells_which_lists_are_here(raw
 
     def look(mine, now):
         assert mine["attackers"] == "the id" and mine["forced"] == "chosen"
-        assert mine["connected"] is False  # no such card here
+        assert mine["connected"] is False
         assert set(change.LATER) <= set(mine["knows"])  # or the other router leaves these files out of the comparison
         raise Stop
 

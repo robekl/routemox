@@ -542,7 +542,12 @@ def test_a_server_that_closes_quiet_connections_is_no_trouble(sender, monkeypatc
         raise KeyboardInterrupt
 
     monkeypatch.setattr(one, "pause", pause)
-    threading.Thread(target=lambda: until(lambda: there.visits >= 4) and there.close(), daemon=True).start()
+
+    def leave():
+        until(lambda: there.visits >= 4)
+        there.close()  # in any case, or a sender that comes too seldom would never end
+
+    threading.Thread(target=leave, daemon=True).start()
     with pytest.raises(KeyboardInterrupt):
         one.forever()
     assert pauses[0] >= 4  # it waited only once the server was gone

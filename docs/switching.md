@@ -14,7 +14,7 @@ go back to it afterward.
 | A provider that names a VLAN ID for the internet connection | Make the WAN bridge VLAN-aware, and enter that ID when the script asks for the VLAN ID of the WAN |
 | A router of your own that is also your Wi-Fi or your switch | Keep it for that, see "Keep the old router for Wi-Fi" |
 | A mesh Wi-Fi system that is also your router | Set it to access point mode, often called bridge mode there, see "Keep the old router for Wi-Fi". Several Google Nest Wifi or Google Wifi devices together do not have that mode, see ["Before you choose access point mode"](#before-you-choose-access-point-mode) |
-| A provider's box that also does your telephone or TV | Ask the provider what works in bridge mode. If in doubt, leave it a router, see "Behind another router" |
+| A provider's box that also does your telephone or TV | Ask the provider what works in bridge mode, see ["Telephone and TV of your provider"](#telephone-and-tv-of-your-provider). If in doubt, leave it a router |
 | A router in a virtual machine on this Proxmox host | See "The old router is a virtual machine" |
 | Only one network port in the Proxmox host | You need a managed switch, see "What you need" in the [install guide](install.md#what-you-need) |
 
@@ -178,14 +178,23 @@ If your provider's box has to stay a router, Routemox works behind it.
 - **The two networks must be far apart:** the first two numbers of their addresses must differ. If you keep `192.168.1.0/24` at home, the box
   cannot use any network that begins with `192.168`. Change the network of the box when you change over, for example to `172.31.255.0/24`.
   Before that, your devices are still in it.
-- **Exactly one cable leaves the box:** from one of its LAN ports to the WAN port of the Proxmox host, or to the switch in setups 3 and 4. Move all
-  other cables to your own switch. Otherwise two routers give out addresses in one network, and some devices go around Routemox.
+- **Only one cable goes from the box to your network:** from one of its LAN ports to the WAN port of the Proxmox host, or to the switch in setups 3 and 4. Move all
+  other cables to your own switch. Otherwise two routers give out addresses in one network, and some devices go around Routemox. The provider's TV box and telephone can
+  stay connected to the provider's box.
 - **Turn off the Wi-Fi of the box,** and use an access point of your own. Devices in the Wi-Fi of the box would be outside Routemox's networks.
 - **For port forwards and WireGuard,** the box must pass the ports on to Routemox. Some boxes can pass on everything ("exposed host", "DMZ host" or "IP
   passthrough").
 
 **To go back:** connect a computer directly to the box, which gives it an address. Give the box its old network, turn its Wi-Fi on, and plug the cables in
 as before. If you cannot reach its page, reset it to factory settings.
+
+### Telephone and TV of your provider
+
+Some providers send TV to their TV box as multicast (IGMP), in a VLAN of its own, or only through their own router. Such TV stays at the provider's box:
+
+- **Ask the provider** before you change over: "Does the TV box need multicast, a VLAN of its own, or your router? Does the telephone work if your box is in bridge mode?"
+- **If it does need one of these,** leave the provider's box a router, and the TV box and the telephone connected to it. Everything else moves behind Routemox.
+- **TV over the internet,** such as the app of a streaming service, needs nothing of this.
 
 ## The old router is a virtual machine
 

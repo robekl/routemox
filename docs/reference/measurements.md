@@ -90,6 +90,19 @@ cable. For "loses power", all tunnels were turned off and the router's container
 - **Without the protection against two active routers** (see [Both routers active at once](failover.md#both-routers-active-at-once)), putting the LAN cable back broke open
   connections, and a loose cable at the *idle* router's host interrupted internet access for 5 to 12 seconds.
 
+## Frozen by Proxmox
+
+A backup or a snapshot freezes the programs of a container, but not the kernel, which goes on passing packets. Measured in January 2027 on ZFS, while a device sent a ping to the internet every 20 ms:
+
+| The active router | Frozen for | Longest time without an answer |
+|---|---|---|
+| Snapshot by hand | 0.12 s | 0.03 s |
+| Backup, mode "snapshot" | less than 1 s | 0.05 s |
+| Backup, mode "suspend" | about 1 s | 0.04 s |
+| Frozen by hand. The other router was active too, from about 3.5 s on | 32 s | 0.02 s |
+
+If the freeze lasts longer than about 3.5 seconds, the other router becomes active too. Afterward, router A is the active one, because it has the higher priority.
+
 ## Losing internet access
 
 | What happened | What the routers did |

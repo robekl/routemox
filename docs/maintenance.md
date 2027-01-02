@@ -133,6 +133,20 @@ there sees the names and MAC addresses of your devices and your notes.
 The routers cannot read, delete or rename files there, but someone who controls a router could empty older copies. Snapshots on the other
 machine protect them.
 
+## Backups by Proxmox
+
+**With two routers, no backup of the containers is necessary:** the other router has everything.
+
+**With a single router,** a backup of the container saves work after a loss. The automatic backup and a downloaded backup hold the settings, but no passwords, private keys or certificates. A backup of the container
+holds those too, so keep it where nobody else can read it.
+
+If your backup job includes the routers:
+
+- **Choose the mode "snapshot",** on a storage that supports snapshots. Proxmox freezes the router for a moment, which did not interrupt the traffic of devices in the lab (see ["Frozen by Proxmox"](reference/measurements.md#frozen-by-proxmox)). A
+  snapshot by hand and storage replication freeze the router in the same way.
+- **Avoid the mode "stop":** it turns the router off for the whole backup. In a pair, the other router takes over. With a single router, there is no internet access in that time.
+- **With two routers, choose different times,** so that one router is always outside the backup.
+
 ## Replace a lost router
 
 If you lose one of two routers for good, for example because its host is broken, the other one keeps your home online. You can make the

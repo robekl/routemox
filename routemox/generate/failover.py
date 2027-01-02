@@ -17,6 +17,10 @@ from routemox.settings import other
 
 CHECK = f"{COMMAND}-check"
 NOTIFY = f"{COMMAND}-notify"
+# Only ARP answers and announcements come from the gateway's virtual MAC address; packets come from the router's own. So
+# a switch would forget it, and then send what goes to the gateway to every port. Many forget after 5
+# minutes, as a Linux bridge does (measured in January 2027). With 2 minutes, one of these packets may get lost
+REFRESH_SECONDS = 120
 ASIDE = -26  # with the weight of 10 below -253, which means "must not be active" (keepalived.conf(5), track_file)
 ALONE = -1  # nothing inside answers: give way as soon as the other router can be heard again
 STAY = 1
@@ -144,6 +148,7 @@ def keepalived(settings, router, first=False):
         "  enable_script_security",
         "  script_user root",
         "  vrrp_version 3",
+        f"  vrrp_garp_master_refresh {REFRESH_SECONDS}",  # and neighbor advertisements (measured in January 2027)
         "}",
         *(WATCHED if settings.pair else ()),
         *group,

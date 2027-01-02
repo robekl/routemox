@@ -216,6 +216,13 @@ def test_the_shared_link_local_address_comes_first(files):
     assert all(ipaddress.ip_interface(a[0]).is_link_local for a in v6)
 
 
+def test_switches_hear_the_gateways_mac_address_before_they_forget_it(files):
+    found = re.search(
+        r"global_defs \{[^}]*^\s*vrrp_garp_master_refresh (\d+)$", files["/etc/keepalived/keepalived.conf"], re.M
+    )
+    assert 2 * int(found[1]) < 300  # one may get lost
+
+
 def test_virtual_router_numbers_and_interface_names(files):
     instances = blocks(files["/etc/keepalived/keepalived.conf"], "vrrp_instance").values()
     names = [i["use_vmac"] for i in instances]

@@ -59,6 +59,13 @@ container was killed at once, "gives up in order" that keepalived on the router 
 - **A single router** restarts in about <!-- restart -->10 seconds. Most of that is Proxmox restarting the container.
 - **A broken DNS server:** while DNS on router A was broken, router B was stopped. Router A took over all the same, after 9 seconds.
 
+### The gateway's MAC address
+
+Measured in January 2027 with a Linux bridge as the switch:
+
+- **Without announcements,** the switch forgot the gateway's virtual MAC address 5 minutes after the last packet from it, and then sent what devices sent to the gateway to every port.
+  With one announcement every 2 minutes, it never did.
+
 ## Pulled cables and power failures
 
 Two hosts, setups 3 and 4 (`lab/cables.py`). In the lab, tunnels join the networks of the hosts, and turning one off stands for pulling a

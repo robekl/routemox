@@ -38,7 +38,8 @@ gateway address and the traffic between networks also wait until the other route
 ### What moves to the other router
 
 - **LAN:** keepalived (VRRP), a dependable program that many networks use, keeps the gateway addresses of all networks together on the active router. Each one has a virtual MAC address
-  that moves with it, so devices keep the MAC address that they know for their gateway.
+  that moves with it, so devices keep the MAC address that they know for their gateway. The active router announces these addresses every <!-- gateway_told -->2 minutes,
+  so that switches do not forget where they are.
 - **WAN:** the network card `wan` has the same MAC address on both routers and is down on the idle one. The new active router brings it up
   and asks the internet provider's DHCP server for an address. Both routers use the same client ID and never release the lease, so the
   provider should give both the same public IPv4 address. A static public IP is used without asking.

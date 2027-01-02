@@ -27,7 +27,7 @@ from routemox import (
     settings,
     timeline,
 )
-from routemox.generate import firewall, network
+from routemox.generate import failover, firewall, network
 from routemox.generate.services import GUARD_SECONDS
 from routemox.installer import __main__ as install
 from routemox.installer import around, plan
@@ -40,6 +40,7 @@ NUMBERS = {
     "cores": plan.CORES,
     "disk_gb": plan.DISK_GB,
     "events": timeline.KEEP,
+    "gateway_told": failover.REFRESH_SECONDS / 60,
     "idle_list": timeline.DEVICES_SECONDS[False] / 60,
     "list_ends": monitor.LISTED_SECONDS / 60,
     "list_new": timeline.DEVICES_SECONDS[True],

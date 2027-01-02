@@ -10,7 +10,7 @@ go back to it afterward.
 |---|---|
 | A modem, and a router of your own | Routemox takes the place of the router. The modem stays as it is |
 | A router from your provider that is also modem and Wi-Fi | If it has a bridge mode, see "Your provider's router has a bridge mode". If not, see "Behind another router" |
-| Internet access that needs a user name and a password (PPPoE) | PPPoE will be supported in a future version. Until then, Routemox works behind a router that signs in by itself, see "Behind another router" |
+| Internet access that needs a user name and a password (PPPoE) | PPPoE will be supported in a future version. Until then, Routemox would have to run behind another router, which is not recommended, see "Behind another router" |
 | A provider that names a VLAN ID for the internet connection | Make the WAN bridge VLAN-aware, and enter that ID when the script asks for the VLAN ID of the WAN |
 | A router of your own that is also your Wi-Fi or your switch | Keep it for that, see "Keep the old router for Wi-Fi" |
 | A mesh Wi-Fi system that is also your router | Set the mesh system to access point mode, which its makers often call bridge mode, see "Keep the old router for Wi-Fi". Several Google Nest Wifi or Google Wifi devices together do not have that mode, see ["Before you choose access point mode"](#before-you-choose-access-point-mode) |
@@ -173,7 +173,16 @@ access point and a switch of your own.
 
 ## Behind another router
 
-If your provider's router has to stay a router, Routemox works behind it.
+Avoid running Routemox behind another router if your provider's router has a bridge mode or IP passthrough. Two routers one behind the other usually mean double NAT for IPv4:
+
+- Port forwards and WireGuard work only with settings on both routers.
+- Routemox's dynamic DNS does not work over IPv4, because Routemox has no public address.
+- Direct connections between two homes, as in some online games and calls, can fail.
+
+**With IP passthrough,** your provider's router gives the public address to Routemox, which avoids double NAT. Turn on IP passthrough if your
+provider's router has it. The steps below for the networks, the cable and the Wi-Fi still apply, and the step for port forwards does not.
+
+If your provider's router has to stay a router, set up both routers like this:
 
 - **The two networks must be far apart:** the first two numbers of their addresses must differ. If you keep `192.168.1.0/24` at home, your provider's router
   cannot use any network that begins with `192.168`. Change the network of your provider's router when you change over, for example to `172.31.255.0/24`.
@@ -182,8 +191,7 @@ If your provider's router has to stay a router, Routemox works behind it.
   other cables to your own switch. Otherwise two routers give out addresses in one network, and some devices go around Routemox. The provider's TV box and telephone can
   stay connected to your provider's router.
 - **Turn off the Wi-Fi of your provider's router,** and use an access point of your own. Devices in the Wi-Fi of your provider's router would be outside Routemox's networks.
-- **For port forwards and WireGuard,** your provider's router must pass the ports on to Routemox. Some routers can pass on everything ("exposed host", "DMZ host" or "IP
-  passthrough").
+- **For port forwards and WireGuard,** your provider's router must pass the ports on to Routemox. Some routers can pass on everything ("exposed host" or "DMZ host").
 
 **To go back:** connect a computer directly to your provider's router, which gives the computer an address. Give your provider's router its old network, turn its Wi-Fi on, and plug the cables in
 as before. If you cannot reach its page, reset it to factory settings.

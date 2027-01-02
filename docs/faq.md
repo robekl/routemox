@@ -59,6 +59,30 @@ doorbell: then anybody on the internet could reach it there.
 
 **Telephones that use the internet (SIP)** usually need none either, but a telephone system of your own may. The makers often ask to turn off "SIP ALG", a function that changes call packets on the way. Routemox does not have one, so there is nothing to turn off.
 
+## Does Wi-Fi calling work, and which ports does it use?
+
+Yes, in every network with internet access, without a port forward and without a rule of its own. The phone opens an encrypted IPsec tunnel to its carrier, and calls and text messages go through that tunnel in both directions:
+
+| Port | What it is for |
+|---|---|
+| UDP 500 | The phone and the carrier's gateway begin the tunnel and find out that there is NAT between them (IKEv2, RFC 7296) |
+| UDP 4500 | Everything after that over IPv4: signing in, calls and text messages |
+
+[Apple](https://support.apple.com/en-us/103229), [AT&T](https://www.att.com/support/smallbusiness/article/wireless/KM1114459) and [T-Mobile](https://www.t-mobile.com/support/coverage/wi-fi-calling-on-a-corporate-network) name these two ports, and
+some others, for example for voicemail. Their lists are for networks that also block connections from inside. Routemox lets them all out. Over IPv6 there is no NAT, so the tunnel may also use
+port 500 alone and IPsec without UDP (ESP). Routemox lets that out too.
+
+- **An incoming call** arrives through the tunnel, which stays open because the phone sends a small packet every 20 seconds (measured with two phones in January 2027). Routemox forgets a connection in use only after <!-- udp_open -->5 minutes without traffic.
+- **Priority:** the phones in that test marked the packets that they sent as CS6, which CAKE puts into its tin "Voice" if traffic shaping is on. Packets from the carrier came without a mark.
+- **Apps for calls,** such as Google Voice and WhatsApp, do not use this tunnel, and begin their connections themselves too.
+
+**If Wi-Fi calling does not turn on:**
+
+- Is the phone in a network that may use the internet, and not blocked on the page "Devices"?
+- Does it work with the VPN on the phone turned off? A VPN can take the tunnel along or block it.
+- Does it work with the lists of known attackers turned off for a moment? If so, put the address of the carrier's gateway under "Never block" in the card "Known attackers" on the page "Internet".
+- Does the DNS blacklist block a name of the carrier, such as `epdg.epc.att.net`, or one that ends in `3gppnetwork.org`? Then put the name under "Never block".
+
 ## Is automatic port mapping (NAT-PMP and PCP) secure enough?
 
 Yes, within the limits that Routemox sets. It is off after the installation, and when you turn it on:

@@ -193,7 +193,8 @@ def change_settings(args):
         waiting = changes.pending()
         if waiting:
             until = time.strftime("%X", time.localtime(waiting["until"]))
-            print(f"{waiting['entry']['number']:>4}  waiting to be confirmed until {until}")
+            what = "is being tried" if waiting.get("trying") else f"waiting to be confirmed until {until}"
+            print(f"{waiting['entry']['number']:>4}  {what}")
     elif args.command == "timeline":
         for e in reversed(timeline.everything(changes.kept / "events", changes.history.entries())):
             at = datetime.datetime.fromtimestamp(e["at"] / 1000, datetime.UTC).isoformat()

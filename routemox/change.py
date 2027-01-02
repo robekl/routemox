@@ -227,7 +227,7 @@ class Changes:
             old = {name: self.read_private(name) for name in files}
             # written first: whatever happens next, this router finds its way back
             waiting = {"entry": entry.facts, "id": entry.id, "until": self.clock() + seconds}
-            waiting |= {"before": self.text(), "files": old}
+            waiting |= {"before": self.text(), "files": old, "trying": True}  # until `wait`: nobody can confirm it yet
             write_private(self.kept / "pending.json", _json(waiting))
             failed = self.use(waiting["before"], entry.settings, files)
             if failed:
@@ -267,7 +267,9 @@ class Changes:
     def wait(self, id, seconds):
         with self.lock():
             waiting = self.waiting(id)
-            write_private(self.kept / "pending.json", _json({**waiting, "until": self.clock() + seconds}))
+            write_private(
+                self.kept / "pending.json", _json({**waiting, "until": self.clock() + seconds, "trying": False})
+            )
 
     def waiting(self, id=None):
         waiting = self.pending()

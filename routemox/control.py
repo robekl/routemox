@@ -312,6 +312,7 @@ class Control:
                 "label": waiting["entry"]["label"],
                 "by": waiting["entry"]["by"],
                 "seconds": max(0, round(waiting["until"] - now)),
+                "trying": waiting.get("trying", False),
             },
             "job": self.job,
             "version": self.changes.opened(),

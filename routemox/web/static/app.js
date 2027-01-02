@@ -164,6 +164,7 @@ function tell() {
   if (silent > 1 && job.kind === "restart" && job.running && Date.now() - heard < RESTART_MS) [kind, parts] = ["restarting", [h("p", {}, "The router is restarting. That takes up to half a minute.")]];
   else if (silent > 1) [kind, parts] = ["warn", [h("p", {}, "The router does not answer. If a change caused this, it is undone by itself within a few minutes.")]];
   else if (job.running) parts = [h("p", {}, `${FROM_JOB[job.kind]}… This takes up to half a minute.`)];
+  else if (waiting?.trying) parts = [h("p", {}, `Change ${waiting.number} by ${waiting.by} is being tried…`)]; // made on the other router's page, or with the command
   else if (waiting) {
     const left = `${Math.floor(waiting.seconds / 60)}:${String(waiting.seconds % 60).padStart(2, "0")}`;
     [kind, parts] = ["warn", [h("p", {}, h("b", {}, `Does everything still work? `), `Change ${waiting.number} by ${waiting.by} is in use and is undone in `, h("span", { class: "clock", "aria-hidden": "true" }, left), h("span", { class: "unseen", "data-at-most": true }, `at most ${Math.ceil(waiting.seconds / 60)} ${waiting.seconds > 60 ? "minutes" : "minute"}`), "."), // read out once, not every second
@@ -177,7 +178,7 @@ function tell() {
   if (!parts.length && state.version !== version && document.querySelector("form[data-typed]"))
     parts = [h("p", {}, "The settings or their defaults have changed since you opened this page. What you typed here can’t be saved."), button("Show the new settings", () => { draw(); tell(); })];
   // rebuild only when it says something else, so that a screen reader is not told again every second and a button keeps its focus
-  const what = JSON.stringify([kind, job.running, job.kind, job.refused, waiting?.id, silent > 1, state.active, parts.length]);
+  const what = JSON.stringify([kind, job.running, job.kind, job.refused, waiting?.id, waiting?.trying, silent > 1, state.active, parts.length]);
   const clock = bar.querySelector(".clock");
   if (what === shown && !(parts.length === 0 && bar.childElementCount)) { if (clock && waiting) clock.textContent = parts[0].querySelector(".clock")?.textContent ?? ""; return; }
   shown = what;

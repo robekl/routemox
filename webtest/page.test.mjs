@@ -736,7 +736,10 @@ test("the whole page", async (t) => {
   assert.notEqual(card(), second);
 
   // keeping a change names the one that is shown
-  const waiting = { id: "000004-abc", number: 4, by: "sam", label: "", seconds: 90 };
+  const waiting = { id: "000004-abc", number: 4, by: "sam", label: "", seconds: 90, trying: false };
+  answers.state = state("3", { waiting: { ...waiting, seconds: 230, trying: true } }); // nobody can keep it yet
+  await poll();
+  assert.deepEqual([bar.childElementCount, bar.querySelectorAll("button, .clock").length], [1, 0]);
   answers.state = state("3", { waiting });
   answers.confirm = { ok: {} };
   await poll();

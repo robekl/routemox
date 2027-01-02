@@ -706,6 +706,16 @@ def test_the_page_gets_the_defaults_and_the_version_it_must_send_back(service):
     assert opened["version"] == service.ask("state")["ok"]["version"]
 
 
+def test_the_page_knows_whether_a_change_is_still_being_tried(service, raw):
+    """Nobody can confirm it before both routers use it, and only then do the 2 minutes begin."""
+    entry = service.changes.history.next(settings.write(with_forward(raw)), "admin", "change", "Game", None)
+    assert service.changes.try_out(entry, {}, change.TRY_SECONDS) == []
+    assert service.ask("state")["ok"]["waiting"]["trying"] is True
+    service.changes.wait(entry.id, change.CONFIRM_SECONDS)
+    waiting = service.ask("state")["ok"]["waiting"]
+    assert (waiting["trying"], waiting["seconds"]) == (False, change.CONFIRM_SECONDS)
+
+
 def test_a_change_runs_in_the_background_and_waits_for_a_yes(service, raw):
     answer = service.ask(
         "change", settings=with_forward(raw), label="Game", version=service.ask("settings")["ok"]["version"]

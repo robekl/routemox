@@ -1642,6 +1642,19 @@ def test_on_the_command_line_an_id_says_which_one_is_meant(pair, raw, monkeypatc
         __main__.main(["back", "nonsense"])
 
 
+def test_a_time_limit_is_shown_only_when_a_change_can_be_confirmed(pair, monkeypatch, capsys):
+    """Before that, the limit is the longest time for trying it, which says nothing to the reader."""
+    monkeypatch.setattr(__main__, "this_router", lambda: "a")
+    monkeypatch.setattr(__main__.change, "Changes", lambda router: pair.a.changes)
+    until = time.mktime((2027, 1, 2, 11, 22, 33, 0, 0, -1))
+    for trying in (True, False):
+        waiting = {"id": "000009-abc", "until": until, "trying": trying, "entry": {"number": 9}}
+        monkeypatch.setattr(pair.a.changes, "pending", lambda waiting=waiting: waiting)
+        capsys.readouterr()
+        assert __main__.main(["history"]) == 0
+        assert (time.strftime("%X", time.localtime(until)) in capsys.readouterr().out) is not trying
+
+
 def test_a_decision_about_something_unknown_or_damaged_counts_for_nothing(pair, raw):
     made = changed_apart(pair, raw, (pair.a, "one"), (pair.a, "two"), (pair.b, "three"))
     for ids in (["nonsense"], [None], "x", None):

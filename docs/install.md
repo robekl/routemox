@@ -140,7 +140,7 @@ Your home network works as before, through your old router.
    point. Then run it again. Restart the modem if the router gets no internet access: some modems only serve the first device they see.
 5. If your old router's address did not end in `.1`, reconnect every device that uses DHCP: turn its Wi-Fi off and on, or
    unplug its network cable for a moment. Until then, it looks for the gateway at the old address and has no internet access.
-6. Open the web page, such as `https://192.168.1.1`, from your first network. Your browser warns about the self-signed
+6. Open the web page, such as `https://192.168.1.1` or `https://routemox.home.arpa`, from your first network. Your browser warns about the self-signed
    certificate. You can upload your own later.
 7. Sign in as `admin` with the one-time password, and choose your own.
 

@@ -216,6 +216,11 @@ def test_the_shared_link_local_address_comes_first(files):
     assert all(ipaddress.ip_interface(a[0]).is_link_local for a in v6)
 
 
+def test_only_the_card_that_has_an_address_answers_for_it(files):
+    """Without VLANs, two cards get the question for the gateway's address (Linux, ip-sysctl, arp_ignore)."""
+    assert "net.ipv4.conf.all.arp_ignore = 1" in files["/etc/sysctl.d/60-routemox.conf"].splitlines()
+
+
 def test_switches_hear_the_gateways_mac_address_before_they_forget_it(files):
     found = re.search(
         r"global_defs \{[^}]*^\s*vrrp_garp_master_refresh (\d+)$", files["/etc/keepalived/keepalived.conf"], re.M

@@ -27,6 +27,10 @@ SYSCTLS = {
     # ask for devices' MACs from the router's own address, never the shared one: otherwise devices learn the wrong MAC
     # for the gateway and keep sending to a router that has gone idle (measured)
     "net.ipv4.conf.all.arp_announce": 2,
+    # Answer for an address only on the card that has it. The gateway's card answers with the virtual MAC address, and
+    # the card `untagged`, which gets the same question, must not answer with its own (RFC 9568, section 8.1.2;
+    # measured in January 2027)
+    "net.ipv4.conf.all.arp_ignore": 1,
 }
 
 # At boot, services wait for the network: by default until every card is fully set up, or 120 seconds

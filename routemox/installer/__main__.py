@@ -270,7 +270,7 @@ def carry_out(steps, hosts, done=None, then="nothing was undone", begun=None):
                 until_over(over, len(running))
                 for one in running:
                     one.result()
-            except KeyboardInterrupt:
+            except BaseException:  # Ctrl+C while Python starts a thread can arrive as a RuntimeError about a lock
                 failed.set()
                 for step in hosts.stop():
                     print(f"\nStopping once this has ended: {step.host}  {step.title}", flush=True)

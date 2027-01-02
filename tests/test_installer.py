@@ -11,6 +11,8 @@ import shlex
 import subprocess
 import sys
 import tarfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pytest
@@ -1404,6 +1406,36 @@ def test_nothing_follows_a_failure():
     assert not carry_out(lane_steps(), hosts, done)
     assert "a1" not in {s.title for s in done}
     assert "a2" not in hosts.done and "end" not in hosts.done
+
+
+def test_an_interrupt_that_arrives_as_another_error_stops_the_steps_too(monkeypatch):
+    """Python can turn Ctrl+C into a RuntimeError about a lock while it starts the thread of the next lane."""
+    began, go_on, told = threading.Event(), threading.Event(), []
+
+    class Slow(Recorder):
+        def run(self, step, log):
+            began.set()
+            go_on.wait(10)
+            return super().run(step, log)
+
+        def stop(self):
+            told.append(True)
+            go_on.set()
+            return []
+
+    class Pool(ThreadPoolExecutor):
+        def submit(self, *args):
+            if began.is_set():
+                raise RuntimeError
+            first = super().submit(*args)
+            assert began.wait(10)
+            return first
+
+    monkeypatch.setattr(installer, "ThreadPoolExecutor", Pool)
+    hosts = Slow()
+    with pytest.raises(RuntimeError):
+        carry_out(lane_steps(), hosts)
+    assert told and hosts.done == ["a1"]
 
 
 def test_a_container_cannot_control_the_terminal():

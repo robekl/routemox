@@ -109,7 +109,7 @@ computer of its own.
 | **Traffic shaping** | Optional: CAKE (SQM) keeps the queue on the WAN short in both directions, so latency stays low during large transfers. Live graphs show the queue delay and the dropped packets, for uploads in each of CAKE's four tins. |
 | **NTP and email** | A time server, and an outgoing mail relay for printers and other devices. |
 | **Email alerts** | Optional: the routers tell you when one takes over, when internet access was lost, when something has a fault, when a device tried to reach a known attacker, or when a new device appears. |
-| **Monitoring** | Optional: Prometheus, Home Assistant and scripts read the state of the routers, the traffic and the list of devices, each with a key of its own, and can change nothing. Both routers can send their logs to a syslog server over TLS. |
+| **Monitoring** | Optional: Prometheus, Home Assistant and scripts read the state of the routers, the traffic and the list of devices, each with a key of its own, and can change nothing. A sensor at the WAN, such as Suricata, can ask which device a connection belongs to. Both routers can send their logs to a syslog server over TLS. |
 | **Safe changes** | The router on standby tries each change first and checks by itself that all its services work. Only if they do, the active router uses the change too. A single router tries and checks the change itself. The web page then asks you to confirm that everything still works. Without your confirmation within <!-- confirm -->2 minutes, the previous settings come back by themselves. If both routers were changed while they could not reach each other, you choose which settings count. A preview shows beforehand what a change does and what it interrupts. History with undo, and a backup file. |
 | **Let's Encrypt** | Optional: a certificate that every browser trusts, for a name of your own. The page stays closed to the internet. |
 | **WireGuard** | Optional: phones and laptops reach your home from anywhere, without an account at another company. Set up with a QR code. |
@@ -173,7 +173,7 @@ cd routemox
 | [DNS, NTP and device discovery](docs/reference/dns.md) | Names, the DNS blacklist, interception and mDNS |
 | [Settings](docs/reference/settings.md) | The settings file, and how a change is tried, confirmed and undone |
 | [Web page, timeline and email alerts](docs/reference/web-page.md) | Accounts, HTTPS, two-factor sign-in, and what the routers tell you |
-| [Monitoring](docs/reference/monitoring.md) | What Prometheus, Home Assistant and scripts can read, and logs to a syslog server, with examples |
+| [Monitoring](docs/reference/monitoring.md) | What Prometheus, Home Assistant, Suricata and scripts can read, and logs to a syslog server, with examples |
 | [Remote access](docs/reference/remote-access.md) | WireGuard, Tailscale, SSH, dynamic DNS and Let's Encrypt |
 | [Containers, installation and updates](docs/reference/containers.md) | What is in a router, and what the install script does |
 | [Measurements](docs/reference/measurements.md) | What was measured in the lab, and how |

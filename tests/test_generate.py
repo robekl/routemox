@@ -547,13 +547,22 @@ def test_monitoring_systems_reach_only_the_program_without_rights(raw):
     raw["dns_provider"] = {"service": "cloudflare"}
     text = generate.files(load(raw), "a")["/etc/nginx/conf.d/routemox.conf"]
     for port, host in ((443, "10.10.10.1"), (443, "r.example.org"), (80, "10.10.10.1")):
-        [(pattern, inside)] = re.findall(
-            r"^  location ~ (\S+) \{\n(.*?)^  \}", server_for(text, port, host), re.S | re.M
-        )
+        locations = r"^  location (~|=) (\S+) \{\n(.*?)^  \}"
+        found = {
+            (kind, what): inside
+            for kind, what, inside in re.findall(locations, server_for(text, port, host), re.S | re.M)
+            if "scgi_pass" in inside
+        }
+        (_, pattern), (kind, exact) = found
+        assert (kind, exact) == ("=", "/api/v1/connection")
         for path in (*monitor.WAYS, "/api/v1/", "/api/v1/../state"):
             assert re.search(pattern, path)
         for path in ("/api/state", "/metrics2", "/metrics/", "/api/v1", "/static/api/v1/", "/x/metrics"):
             assert not re.search(pattern, path)
+        zones = {re.search(r"limit_req zone=(\w+)", inside)[1] for inside in found.values()}
+        assert len(zones) == 2  # many alerts at once take nothing from a monitoring system
+        assert all(f"zone={zone}:" in text for zone in zones)
+    for inside in found.values():
         said = [line.strip(" ;").split(" ", 1) for line in inside.splitlines()]
         assert dict(said)["scgi_pass"] == f"unix:{ondemand.MONITOR_SOCKET}"
         assert {"scgi_pass_request_headers": "off", "scgi_pass_request_body": "off"}.items() <= dict(said).items()
@@ -561,7 +570,8 @@ def test_monitoring_systems_reach_only_the_program_without_rights(raw):
         assert "access_log off;" in inside  # a monitoring system asks all day
         passed = dict(rest.split(" ", 1) for word, rest in said if word == "scgi_param")
         assert passed.pop("CONTENT_LENGTH") == "0" and passed.pop("SCGI") == "1"  # SCGI, section 3
-        assert passed == {"PATH": "$uri", "HTTPS": "$https", "AUTHORIZATION": "$http_authorization"}
+        about = {"PATH": "$uri", "QUERY": "$args", "HTTPS": "$https", "AUTHORIZATION": "$http_authorization"}
+        assert passed == about
 
 
 def test_port_forwards_come_before_mappings_that_devices_ask_for(site):
@@ -665,7 +675,7 @@ def test_announcements_let_phones_sleep_and_are_still_heard_in_time(site):
 
 def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
     paths = {"web": ondemand.WEB_SOCKET, "control": ondemand.CONTROL_SOCKET, "monitor": ondemand.MONITOR_SOCKET}
-    for name, path in paths.items():
+    for name, path in {**paths, "connection": ondemand.CONNECTION_SOCKET}.items():
         held, service = (Unit(files[f"/etc/systemd/system/routemox-{name}.{kind}"]) for kind in ("socket", "service"))
         assert held["Socket"]["ListenStream"] == [path]
         assert held["Socket"]["TriggerLimitIntervalSec"] == ["0"]
@@ -677,6 +687,12 @@ def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
     for name in paths:
         held = Unit(files[f"/etc/systemd/system/routemox-{name}.socket"])["Socket"]
         assert (held["SocketMode"], held["SocketGroup"]) == (["0660"], ["www-data"])
+    held = Unit(files["/etc/systemd/system/routemox-connection.socket"])["Socket"]
+    assert held["SocketMode"] == ["0660"]
+    [group], [makes_it] = held["SocketGroup"], held["ExecStartPre"]
+    assert group != "www-data" and f"g {group} -" in makes_it
+    users = {name.rpartition("/")[2] for name, text in files.items() if "DynamicUser=yes" in text}
+    assert f"{group}.service" not in users  # systemd.exec(5), "DynamicUser="
     assert Unit(files["/etc/systemd/system/routemox-web.service"])["Unit"]["Wants"] == ["routemox-control.service"]
     web = Unit(files["/etc/systemd/system/routemox-web.service"])["Service"]
     assert web["SupplementaryGroups"] == ["www-data"]
@@ -685,7 +701,12 @@ def test_systemd_holds_the_sockets_of_the_page_and_starts_its_programs(files):
         assert (service["DynamicUser"], service["PrivateNetwork"]) == (["yes"], ["yes"])
         assert (service["CapabilityBoundingSet"], service["RestrictAddressFamilies"]) == ([""], ["AF_UNIX"])
         assert "RuntimeDirectory" not in service  # it would remove the socket when the program ends
-    assert "SupplementaryGroups" not in watcher  # nor may this one ask the program that changes settings
+    assert watcher["SupplementaryGroups"] == [group]  # nor may this one ask the program that changes settings
+    unit = Unit(files["/etc/systemd/system/routemox-monitor.service"])["Unit"]
+    assert unit["Wants"] == unit["After"] == ["routemox-connection.socket"]  # which makes that group first
+    looks = Unit(files["/etc/systemd/system/routemox-connection.service"])["Service"]
+    assert looks["CapabilityBoundingSet"] == looks["AmbientCapabilities"] == ["CAP_NET_ADMIN"]
+    assert (looks["DynamicUser"], looks["RestrictAddressFamilies"]) == (["yes"], ["AF_UNIX AF_NETLINK"])
     assert watcher["StateDirectory"] == [services.MONITOR_STATE.removeprefix("var/lib/")]
 
 

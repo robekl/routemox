@@ -72,7 +72,8 @@ function logs(opened, admin, first) {
 
 // ---- keys. Like accounts, they take effect at once and are not in the history
 
-const ADDRESSES = [["/metrics", "for Prometheus"], ["/api/v1/status", "JSON: health and traffic"], ["/api/v1/devices", "JSON: devices"]];
+const ADDRESSES = [["/metrics", "for Prometheus"], ["/api/v1/status", "JSON: health and traffic"], ["/api/v1/devices", "JSON: devices"], ["/api/v1/connection", "JSON: which device has a connection"]];
+const READS = { status: "State, traffic", devices: "devices", connections: "connections" };
 
 export function keys() {
   const place = h("div", { role: "status" }), https = location.protocol === "https:";
@@ -84,10 +85,11 @@ export function keys() {
   };
   const once = (name, key) => dialog("The new key", [h("p", {}, `Enter this key in ${name}. It is shown only now.`), h("p", { class: "secret mono", "data-key": true }, key)], () => true, { action: "I have saved it", keep: true });
   const add = () => {
-    const name = input("", { autocapitalize: "sentences", placeholder: "Prometheus" }), devices = check(false);
+    const name = input("", { autocapitalize: "sentences", placeholder: "Prometheus" }), devices = check(false), connections = check(false);
     dialog("Add a key", [field("Name", name), h("p", { class: "quiet" }, "The key can read the state of the routers, the traffic, and how many devices are in each network."),
-      field("May read the list of devices too", devices, { help: "Names, MAC addresses, IPv4 and IPv6 addresses, and when each was last used. Home Assistant needs this to see who is at home." })], async (form) => {
-      const wanted = name.value.trim(), done = await proven("key-new", { name: wanted, devices: devices.checked });
+      field("May read the list of devices too", devices, { help: "Names, MAC addresses, IPv4 and IPv6 addresses, and when each was last used. Home Assistant needs this to see who is at home." }),
+      field("May look up connections too", connections, { help: "For a sensor at the WAN, such as Suricata: which device is behind a port of the public address, with its name and MAC address." })], async (form) => {
+      const wanted = name.value.trim(), done = await proven("key-new", { name: wanted, devices: devices.checked, connections: connections.checked });
       if (!(await told(done, form))) return false;
       once(wanted, done.ok);
       draw();
@@ -102,7 +104,7 @@ export function keys() {
   const draw = async () => {
     const all = (await request("keys"))?.ok;
     if (!all) { place.replaceChildren(h("p", { class: "problem" }, "The router did not say which keys there are. Open this page again.")); return; }
-    place.replaceChildren(table("Keys for monitoring", ["Name", "May read", "Made by", "Last used", ""], all.map((k) => [k.name, k.reads.includes("devices") ? "State, traffic, devices" : "State, traffic", k.by,
+    place.replaceChildren(table("Keys for monitoring", ["Name", "May read", "Made by", "Last used", ""], all.map((k) => [k.name, k.reads.map((part) => READS[part] ?? part).join(", "), k.by,
       k.used ? ago(k.used * 1000) : "Never", button("Remove", () => remove(k.name), { "aria-label": `Remove the key ${k.name}`, "data-remove-key": k.name })]), "There is no key yet, so nothing can be read."));
   };
   draw();

@@ -160,8 +160,8 @@ test("a key for monitoring is shown once, and a removed one is asked about first
   await settle();
   assert.equal(place.querySelectorAll("[data-remove-key]").length, 1);
   place.querySelector("[data-add-key]").dispatchEvent(new Event("click"));
-  const form = document.querySelector("dialog form"), [name, devices] = form.querySelectorAll("input");
-  assert.equal(devices.checked, false); // who is at home is told only to those that need it
+  const form = document.querySelector("dialog form"), [name, devices, connections] = form.querySelectorAll("input");
+  assert.deepEqual([devices.checked, connections.checked], [false, false]); // who is at home is told only to those that need it
   name.value = " Home ";
   devices.checked = true;
   form.dispatchEvent(new Event("submit"));
@@ -170,7 +170,7 @@ test("a key for monitoring is shown once, and a removed one is asked about first
   again.querySelector("input").value = "right";
   again.dispatchEvent(new Event("submit"));
   await settle();
-  assert.deepEqual(sent("key-new"), [{ name: "Home", devices: true }, { name: "Home", devices: true, password: "right" }]);
+  assert.deepEqual(sent("key-new"), [{ name: "Home", devices: true, connections: false }, { name: "Home", devices: true, connections: false, password: "right" }]);
   closeDialogs(); // when a session ends, for example
   assert.equal(document.querySelector("[data-key]").textContent, "key-of-Home");
   document.querySelector("dialog").close();

@@ -17,9 +17,9 @@ import time
 import changes
 from changes import inside, say, state, until
 from drill import TARGETS
-from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, HOME_GATEWAY, HOME_NET, ROUTERS
+from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, HOME_GATEWAY, HOME_NET, PROVIDER, ROUTERS
 
-NAME, UNIT = "lab-monitoring", "routemox-monitor"
+NAME, UNIT, LOOKS_UP = "lab-monitoring", "routemox-monitor", "routemox-connection"
 MOST_MB = 20  # the page's two programs take about 30
 LOOKS = 40  # seconds: the active router looks at what its firewall has noted every 30
 CARD, UNUSED = "rmx-static", 0xABCD_0000_0077
@@ -39,6 +39,49 @@ for url, headers, body in json.load(sys.stdin):
         found.append([a.code, dict(a.headers), a.read().decode()])
     except OSError as error:
         found.append([0, {}, str(error)])
+print(json.dumps(found))
+"""
+# Runs at the provider, and tells each who connects which address and port it sees: what a sensor at the WAN would see
+SENSOR = """
+import selectors, socket, sys
+all = selectors.DefaultSelector()
+for at in sys.argv[1:]:  # not at every address: UDP would answer from another one
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+        s = socket.socket(socket.AF_INET6 if ":" in at else socket.AF_INET, kind)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind((at, 4433))
+        if kind == socket.SOCK_STREAM: s.listen()
+        all.register(s, selectors.EVENT_READ)
+kept = []
+while True:
+    for key, _ in all.select():
+        s = key.fileobj
+        if s.type == socket.SOCK_STREAM:
+            c, who = s.accept()
+            kept.append(c)
+            c.sendall(f"{who[0]} {who[1]}".encode())
+        else:
+            _, who = s.recvfrom(100)
+            s.sendto(f"{who[0]} {who[1]}".encode(), who)
+"""
+# Runs on a device or a router: [[protocol, address], …]. Prints for each [own address, own port, what the sensor sees].
+# TCP ends with a reset.
+CONNECT = """
+import json, socket, struct, sys
+found = []
+for protocol, to in json.load(sys.stdin):
+    family = socket.AF_INET6 if ":" in to else socket.AF_INET
+    s = socket.socket(family, socket.SOCK_STREAM if protocol == "tcp" else socket.SOCK_DGRAM)
+    s.settimeout(3)
+    try:
+        s.connect((to, 4433))
+        if protocol == "udp": s.send(b"x")
+        said = s.recv(100).decode().split()
+    except OSError as error:
+        said = [str(error), 0]
+    found.append([*s.getsockname()[:2], *said])
+    if protocol == "tcp": s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    s.close()
 print(json.dumps(found))
 """
 # Runs on the active router: the page removes no account whose owner asks for it
@@ -100,8 +143,8 @@ def here_now(key):
     return {d["network"] for d in json.loads(text)["devices"] if d["here"]} if code == 200 else set()
 
 
-def megabytes(ct):
-    used = inside(ct, "systemctl", "show", "--value", "-p", "MemoryCurrent", UNIT).strip()
+def megabytes(ct, unit=UNIT):
+    used = inside(ct, "systemctl", "show", "--value", "-p", "MemoryCurrent", unit).strip()
     return round(int(used) / 1048576, 1) if used.isdigit() else None
 
 
@@ -138,7 +181,8 @@ def refusals(health, everything):
         "at an address that is not there, without a key": read("/api/v1/nothing"),
     }.items():
         say(got[0] == 401 and "Bearer" in got[1].get("WWW-Authenticate", ""), f"{what}: refused")
-    say(read("/api/v1/devices", health)[0] == 403, "a key without that right does not read the devices")
+    for path in ("/api/v1/devices", "/api/v1/connection"):
+        say(read(path, health)[0] == 403, f"a key without that right does not read {path}")
     say(read("/api/v1/state", everything)[0] == 404, "a key does not open the page's own addresses")
     code = ask([[f"https://{HOME_GATEWAY}/metrics", {"Authorization": f"Bearer {health}"}, "x"]])[0][0]
     say(code in (403, 405), f"nothing can be sent there: {code}")
@@ -185,13 +229,54 @@ def addresses(key):
     return mac, known(), other
 
 
+def look_up(key, protocol, outside, sees):
+    """What the router says about a connection. sees: (address, port) of this side, for a sensor at the WAN"""
+    query = f"protocol={protocol}&outside={outside}&outside_port=4433&wan_port={sees[1]}"
+    code, _, text = read(f"/api/v1/connection?{query}{f'&wan={sees[0]}' if ':' in outside else ''}", key)
+    return json.loads(text) if code == 200 else {"code": code, "said": text}
+
+
+def connections(key, router):
+    """Who was it that a sensor at the WAN saw?"""
+    inside(PROVIDER, "systemd-run", "--unit=rmx-sensor", "--collect", "python3", "-c", SENSOR, *TARGETS.values())
+    time.sleep(1)
+    kinds = [("tcp", TARGETS[4]), ("udp", TARGETS[4]), ("tcp", TARGETS[6]), ("udp", TARGETS[6])]
+    try:
+        mac, made = about("eth0")[0], {}
+        for who, number in (("device", HOME), ("router", ROUTERS[router])):
+            made[who] = json.loads(inside(number, "python3", "-c", CONNECT, stdin=json.dumps(kinds)) or "[]")
+        time.sleep(35)  # the kernel itself forgets a connection that was reset after 10 seconds, and such UDP after 30
+        for (protocol, to), (own, port, *sees) in zip(kinds, made["device"], strict=True):
+            until(LOOKS, lambda p=protocol, t=to, s=sees: look_up(key, p, t, s).get("mac") == mac)
+            said = look_up(key, protocol, to, sees)
+            good = (said.get("inside_address"), said.get("inside_port"), said.get("mac")) == (own, port, mac)
+            say(good and said["opened_from"] == "inside", f"{protocol} to {to}: the device is known {said}")
+        say(made["device"][0][2] != made["device"][0][0], "and the sensor saw another address")
+        for (protocol, to), (*_, seen, port) in zip(kinds, made["router"], strict=True):
+            said = look_up(key, protocol, to, (seen, port))
+            say(said.get("router") == router and not said["mac"], f"{protocol} to {to}: the router itself {said}")
+        said = look_up(key, "tcp", TARGETS[4], (None, 9))
+        say(said.get("found") is False, "a connection that was never there is not found")
+        idle = next(n for n in (2, 3) if n != {"a": 2, "b": 3}[router])
+        query = f"protocol=tcp&outside={TARGETS[4]}&outside_port=4433&wan_port={made['device'][0][3]}"
+        code = read(f"/api/v1/connection?{query}", key, f"{HOME_NET}.{idle}")[0]
+        say(code == 503, f"the idle router does not say that there is none: {code}")
+        used = megabytes(ROUTERS[router], LOOKS_UP)
+        say(used is not None and used < MOST_MB, f"the program that looks up connections uses {used} MB")
+    finally:
+        inside(PROVIDER, "systemctl", "stop", "rmx-sensor")
+
+
 def main():
     here = who()
     say(here is not None, f"router {here} is active")
     idle = "b" if here == "a" else "a"
     once, password = inside(ROUTERS[here], COMMAND, "account", NAME).strip(), secrets.token_urlsafe(20)
     try:
-        new = {"name": "lab health", "password": password}, {"name": "lab all", "devices": True, "password": password}
+        new = (
+            {"name": "lab health", "password": password},
+            {"name": "lab all", "devices": True, "connections": True, "password": password},
+        )
         made = on_page(once, password, *(("key-new", given) for given in new))
         if not say(all("ok" in a for a in made), "two keys were made on the page"):
             sys.exit(str(made))
@@ -212,6 +297,7 @@ def main():
             say(code == 200 and json.loads(text)["active"] == here, f"router {router} answers at its own address")
             used = megabytes(ROUTERS[router])
             say(used is not None and used < MOST_MB, f"the program on router {router} uses {used} MB")
+        connections(everything, here)
         if sys.argv[1:] == ["prometheus"]:
             with_prometheus(health)
 

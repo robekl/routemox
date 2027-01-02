@@ -3,10 +3,10 @@
 import json
 from dataclasses import dataclass
 
-from routemox import logs, mdns
+from routemox import logs, mdns, monitor
 from routemox.generate.common import GATEWAY_LINK_LOCAL, HEADER, WAN, hostname, lines, link_local
 from routemox.machine import COMMAND
-from routemox.ondemand import CONTROL_SOCKET, MONITOR_SOCKET, WEB_SOCKET
+from routemox.ondemand import CONNECTION_SOCKET, CONTROL_SOCKET, MONITOR_SOCKET, WEB_SOCKET
 from routemox.settings import ROUTERS, other
 
 MAPPING_TABLE = "routemox_mapping"
@@ -25,6 +25,9 @@ def files(settings, router):
         "/etc/systemd/system/routemox-web.service": WEB_UNIT,
         "/etc/systemd/system/routemox-monitor.socket": MONITOR_SOCKET_UNIT,
         "/etc/systemd/system/routemox-monitor.service": MONITOR_UNIT,
+        "/etc/systemd/system/routemox-connection.socket": CONNECTION_SOCKET_UNIT,
+        "/etc/systemd/system/routemox-connection.service": CONNECTION_UNIT,
+        str(monitor.PLACES): json.dumps(places(settings), indent=2) + "\n",
         "/etc/systemd/system/routemox-guard.service": GUARD_UNIT,
         "/etc/systemd/system/routemox-mdns.service": MDNS_UNIT,
         f"/etc/systemd/system/{logs.UNIT}.service": LOGS_UNIT,
@@ -198,9 +201,22 @@ WEB_UNIT = HEADER + lines(
 # keeps that below /var/lib/private and makes a link to it (systemd.exec(5), StateDirectory=).
 MONITOR_STATE = "var/lib/routemox-monitor"
 MONITOR_SOCKET_UNIT = held_socket("Routemox: monitoring", MONITOR_SOCKET, "SocketGroup=www-data", "SocketMode=0660")
+# For the two programs below, and nobody else: with www-data, nginx and the web page could ask too. systemd makes the
+# group each time before it opens the socket, which changes nothing if it is there (systemd-sysusers(8)).
+# It must not have the name of a unit with DynamicUser=: systemd then refuses to start that one (systemd.exec(5)).
+CONNECTION_GROUP = "routemox-lookup"
+CONNECTION_SOCKET_UNIT = held_socket(
+    "Routemox: looking up connections",
+    CONNECTION_SOCKET,
+    f'ExecStartPre=/usr/bin/systemd-sysusers --inline "g {CONNECTION_GROUP} -"',
+    f"SocketGroup={CONNECTION_GROUP}",
+    "SocketMode=0660",
+)
 MONITOR_UNIT = HEADER + lines(
     "[Unit]",
     "Description=Routemox: answers monitoring systems",
+    "Wants=routemox-connection.socket",  # which makes the group
+    "After=routemox-connection.socket",
     "StartLimitIntervalSec=0",
     "",
     "[Service]",
@@ -209,26 +225,73 @@ MONITOR_UNIT = HEADER + lines(
     *ON_DEMAND,
     *NO_RIGHTS,
     f"StateDirectory={MONITOR_STATE.rpartition('/')[2]}",
+    f"SupplementaryGroups={CONNECTION_GROUP}",
     "RestrictAddressFamilies=AF_UNIX",
     "PrivateNetwork=yes",
 )
+# The kernel shows its connections to nobody without this right (nfnetlink_rcv in nfnetlink.c), and has no smaller one
+# for reading. So the program that has it reads nothing from the network, and can open no connection of its own.
+CONNECTION_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: looks up a connection in the kernel's table",
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.connection",
+    "SyslogIdentifier=routemox-connection",
+    *ON_DEMAND,
+    *(line for line in NO_RIGHTS if line != "CapabilityBoundingSet="),
+    "CapabilityBoundingSet=CAP_NET_ADMIN",
+    "AmbientCapabilities=CAP_NET_ADMIN",
+    "RestrictAddressFamilies=AF_UNIX AF_NETLINK",
+)
+
+
+def places(settings):
+    """For monitor.py, which does not read the settings: which network an address is in, and whose it is if it belongs
+    to no device in the list"""
+    every, vpn = settings.places.values(), settings.vpn
+    routers = {str(n.router(r)): r for r in settings.routers for n in settings.networks.values()}
+    routers |= {str(n.router_ipv6(r)): r for r in settings.routers for n in settings.ipv6_networks}
+    routers |= {str(settings.sync_address(r)): r for r in settings.routers}
+    return {
+        "networks": [
+            [str(block.network_address), block.prefixlen, n.name]
+            for n in every
+            for block in (n.subnet, n.local_ipv6)
+            if block
+        ],
+        "routers": routers,
+        "vpn": {str(a): d.name for d in (vpn.devices if vpn else ()) for a in vpn.addresses(d)},
+    }
+
+
 # What nginx passes on (ngx_http_scgi_module), and nothing else of the request. A key cannot be guessed, so the limit is
 # only for the work. Without the log, a monitoring system would fill it.
+def reading(what, zone, burst):
+    return (
+        f"  location {what} {{",
+        "    limit_except GET { deny all; }",
+        f"    limit_req zone={zone} burst={burst} nodelay;",
+        "    limit_req_status 429;",
+        "    access_log off;",
+        "    scgi_pass_request_headers off;",
+        "    scgi_pass_request_body off;",
+        "    scgi_param CONTENT_LENGTH 0;",
+        "    scgi_param SCGI 1;",
+        "    scgi_param PATH $uri;",
+        "    scgi_param QUERY $args;",
+        "    scgi_param HTTPS $https;",
+        "    scgi_param AUTHORIZATION $http_authorization;",
+        f"    scgi_pass unix:{MONITOR_SOCKET};",
+        "  }",
+    )
+
+
+# A sensor asks about each alert, and many can come at once. "=" comes before "~" (ngx_http_core_module, "location").
 MONITORING = (
-    "  location ~ ^(/metrics$|/api/v1/) {",
-    "    limit_except GET { deny all; }",
-    "    limit_req zone=monitoring burst=20 nodelay;",
-    "    limit_req_status 429;",
-    "    access_log off;",
-    "    scgi_pass_request_headers off;",
-    "    scgi_pass_request_body off;",
-    "    scgi_param CONTENT_LENGTH 0;",
-    "    scgi_param SCGI 1;",
-    "    scgi_param PATH $uri;",
-    "    scgi_param HTTPS $https;",
-    "    scgi_param AUTHORIZATION $http_authorization;",
-    f"    scgi_pass unix:{MONITOR_SOCKET};",
-    "  }",
+    *reading("~ ^(/metrics$|/api/v1/)", "monitoring", 20),
+    *reading("= /api/v1/connection", "connections", 100),
 )
 
 
@@ -258,6 +321,7 @@ def nginx(settings):
         "limit_req_zone $binary_remote_addr zone=sign_in:1m rate=30r/m;",
         "limit_req_zone everyone zone=sign_in_all:1m rate=120r/m;",
         "limit_req_zone $binary_remote_addr zone=monitoring:1m rate=120r/m;",
+        "limit_req_zone $binary_remote_addr zone=connections:1m rate=20r/s;",
         # A name has up to 253 characters, and nginx needs up to 19 bytes more for each (ngx_hash.h). What it takes by
         # itself depends on the processor, and with less it does not start
         "server_names_hash_bucket_size 512;",

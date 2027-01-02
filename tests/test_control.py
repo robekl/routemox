@@ -506,10 +506,12 @@ def test_a_new_key_counts_on_both_routers_and_only_its_hash_is_kept(service):
     assert key not in json.dumps(shown) and keys.hashed(key) not in json.dumps(shown)
 
 
-@pytest.mark.parametrize("devices", [False, None, "true", 1])
-def test_a_key_reads_the_devices_only_if_that_was_asked_for(service, devices):
-    key = service.ask("key-new", name="x", devices=devices, password=PASSWORD)["ok"]
+@pytest.mark.parametrize("more", [False, None, "true", 1])
+def test_a_key_reads_more_only_if_that_was_asked_for(service, more):
+    key = service.ask("key-new", name="x", devices=more, connections=more, password=PASSWORD)["ok"]
     assert may(service.pair.a, key)["reads"] == [keys.STATUS]
+    key = service.ask("key-new", name="y", connections=True, password=PASSWORD)["ok"]
+    assert may(service.pair.a, key)["reads"] == [keys.STATUS, keys.CONNECTIONS]
 
 
 def test_a_key_needs_https_the_password_and_the_active_router(service):

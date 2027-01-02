@@ -38,7 +38,7 @@ def run(tmp_path):
     there = SimpleNamespace(folder=tmp_path, keys=tmp_path / "keys.json", kept=tmp_path / "kept", now=NOW + 1)
     there.kept.mkdir()
     there.write = lambda name, value: (tmp_path / f"{name}.json").write_text(json.dumps(value))
-    there.write("keys", {"Prometheus": entry(HEALTH), "Home": entry(ALL, keys.DEVICES)})
+    there.write("keys", {"Prometheus": entry(HEALTH), "Home": entry(ALL, keys.DEVICES, keys.CONNECTIONS)})
     mine = REPORT | {"router": "a", "pair": True, "at": NOW, "container": 201, "held": False}
     there.mine, there.partner = mine, mine | {"router": "b", "role": "BACKUP", "internet": False, "container": 202}
     there.write("status", mine)
@@ -101,7 +101,7 @@ def samples(text):
 
 def test_each_key_reads_what_it_may(run):
     for path, (reads, *_) in monitor.WAYS.items():
-        assert run.ask(path, ALL).code == 200
+        assert run.ask(path, ALL).code == (400 if reads == keys.CONNECTIONS else 200)  # without a question
         assert run.ask(path, HEALTH).code == (200 if reads == keys.STATUS else 403)
 
 
@@ -276,9 +276,10 @@ def test_traffic_that_was_measured_long_ago_is_not_told(run):
 @pytest.mark.parametrize("path", monitor.WAYS)
 def test_while_the_watch_service_does_not_run_nothing_old_is_told(run, path):
     run.now = NOW + monitor.FRESH_SECONDS + 1
-    assert run.ask(path).code == 503
+    query = "protocol=tcp&outside=192.0.2.7&outside_port=443&wan_port=41003"
+    assert run.ask(path, QUERY=query).code == 503
     (run.folder / "status.json").unlink()
-    assert run.ask(path).code == 503
+    assert run.ask(path, QUERY=query).code == 503
 
 
 def test_while_dhcp_does_not_answer_nobody_is_said_to_be_here(run):

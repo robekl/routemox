@@ -26,6 +26,7 @@ from routemox import (
     settings,
     timeline,
 )
+from routemox.generate import network
 from routemox.generate.services import GUARD_SECONDS
 from routemox.installer import __main__ as install
 from routemox.installer import around, plan
@@ -33,6 +34,7 @@ from routemox.installer import around, plan
 NUMBERS = {
     "again": install.AGAIN_MINUTES,
     "changes": history.KEEP,
+    "connection_known": network.SYSCTLS["net.netfilter.nf_conntrack_udp_timeout"] / 60,
     "confirm": change.CONFIRM_SECONDS / 60,
     "cores": plan.CORES,
     "disk_gb": plan.DISK_GB,

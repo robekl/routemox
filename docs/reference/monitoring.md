@@ -1,4 +1,4 @@
-# Monitoring: Prometheus, Home Assistant, scripts and syslog
+# Monitoring: Prometheus, Home Assistant, Suricata, scripts and syslog
 
 What other programs can read from the routers, and how the routers send their logs to another machine.
 
@@ -11,6 +11,7 @@ Programs can only read: nothing can be changed this way.
 | `/metrics` | Prometheus text format 0.0.4 | Health of both routers, traffic, CAKE's tins, number of devices |
 | `/api/v1/status` | JSON | Health of both routers, traffic |
 | `/api/v1/devices` | JSON | Every device with its name, IPv4 and IPv6 addresses, MAC address and network, and whether it is here |
+| `/api/v1/connection` | JSON | Which device has a connection that a sensor saw at the WAN. See [Which device was it?](#which-device-was-it) |
 
 Ask at the gateway address of a network that may open the web page, for example `https://10.10.10.1/metrics`, or at any name that leads there.
 The active router then answers, also after a failover, and tells about both routers. Each router answers at its own address too, for which the
@@ -21,7 +22,7 @@ built-in certificate is not valid. The idle router leaves out the traffic, becau
 - **Each program gets a key of its own.** An admin makes it on the page "Monitoring", after entering their password. The
   page shows it once. There can be <!-- most_keys -->20 keys.
 - **A key can read the state, the traffic, and how many devices are in each network.** Whether it can also read the list of devices is a choice, because that
-  list tells who is at home.
+  list tells who is at home. Looking up connections is another choice, because the answer tells who talked to whom.
 - **It is sent in the header** `Authorization: Bearer KEY` (RFC 6750).
 - **Only over HTTPS.** Over HTTP, the router refuses every key, also a right one (403). If you turned HTTPS off, nothing can be read.
 - **Removing a key** counts at once on a router that is running. A router that is off fetches the new list after it has started.
@@ -30,7 +31,7 @@ built-in certificate is not valid. The idle router leaves out the traffic, becau
 - **The routers keep only a hash of each key** (SHA-256), in `/etc/routemox/keys.json` on both. Keys are not in the history of the settings or in
   the backup file.
 
-Errors come as plain text: 401 without a right key, 403 if the key may not read that address, 429 after more than 120 requests a minute from one device,
+Errors come as plain text: 400 if a lookup is not complete, 401 without a right key, 403 if the key may not read that address, 429 after more than 120 requests a minute from one device (20 a second for lookups),
 and 503 while the router does not know the answer, for example in the first seconds after its start.
 
 ### Prometheus
@@ -146,6 +147,40 @@ In `secrets.yaml`, the line is `routemox_key: "Bearer routemox_…"`, with the w
   lease time for its network makes that quicker.
 - **Phones may change their MAC address.** Turn that off on the phone for your own Wi-Fi, or make a reservation for the address that it uses there.
 
+### Which device was it?
+
+Suricata and Zeek, two excellent open-source sensors, can watch the cable between the router and the modem. There, every device at home has the same IPv4 address, because of NAT. This tells which one it was:
+
+```sh
+curl --cacert routemox.crt -H "Authorization: Bearer $KEY" \
+  "https://routemox.home.arpa/api/v1/connection?protocol=tcp&outside=192.0.2.7&outside_port=443&wan_port=41003"
+```
+
+`routemox.crt` is the built-in certificate, see [Prometheus](#prometheus). With one from Let's Encrypt, leave `--cacert` out.
+
+| In the request | What it is |
+|---|---|
+| `protocol` | `tcp` or `udp` |
+| `outside`, `outside_port` | IP address and port of the other side on the internet |
+| `wan_port` | Port on your side, as the sensor saw it |
+| `wan` | Address on your side, as the sensor saw it. For IPv6 it is needed, and is the device's own address. For IPv4, the router takes its present public address without it |
+
+| In the answer | What it says |
+|---|---|
+| `found` | Whether the active router knows this connection. If not, everything else is `null` |
+| `inside_address`, `inside_port` | The side at home, before NAT |
+| `opened_from` | `inside`, or `internet` for a connection through a port forward |
+| `mac`, `name`, `network` | The device, as in the list of devices. A WireGuard device has its name, the network `(vpn)`, and no MAC address |
+| `router` | `a` or `b` if it was a connection of a router itself, such as DNS. The devices ask the router, and the router asks the internet: so an alert about a DNS query leads here |
+
+- **The right covers every connection that the router knows,** also one between two of your networks, if the key's owner asks with its addresses and ports.
+- **Ask at once,** and keep the answer. A connection that ended is known for about <!-- connection_known -->2 minutes more, and Routemox keeps no record of it after that. A connection that is open can be looked up at any time.
+- **A late answer can name another device:** once a connection is forgotten, another device can get the same port to the same server.
+- **The name comes from the list of devices,** and a device can claim the address of another one. So the answer helps to find a device, and proves nothing.
+- **Ask at the gateway address.** Only the active router knows the connections. The other one answers with 503, and not with `"found": false`.
+- **From an alert to the request:** in Suricata's EVE records, `proto`, `src_ip`, `src_port`, `dest_ip` and `dest_port` have all of it. Which side is yours depends on who sent the packet.
+  In Zeek, a script can ask with `ActiveHTTP::request`, and Wazuh, a great open-source SIEM, can do it with an integration of your own.
+
 ### The JSON
 
 Later versions may add fields. They do not remove or rename any at these addresses.
@@ -183,11 +218,14 @@ network, and any MAC address, so the list helps to find a device, and proves not
 
 ### How it is built
 
-A small program of its own answers, `routemox-monitor`. nginx handles HTTPS and passes on only the address, the key, and whether HTTPS was used (SCGI).
+A small program of its own answers, `routemox-monitor`. nginx handles HTTPS and passes on only the address, the values after it, the key, and whether HTTPS was used (SCGI).
 The program runs as a user that exists only while it runs, without access to the network, and reads what the watch service writes down
 for the web page anyway. So neither the watch service, which decides about failovers, nor the program that changes settings ever gets such a request.
 
 systemd starts this program with the first request, and it ends after <!-- page_ends -->10 minutes without one. It uses [6 MB of memory](measurements.md#memory-disk-and-processor).
+
+**Looking up a connection** needs the right to administer the network (`CAP_NET_ADMIN`), because the kernel has no smaller one for reading its connections. Another program has it, `routemox-connection`, which only
+`routemox-monitor` can reach. It takes a protocol, two addresses and two ports, asks the kernel for this one connection, and reads nothing else. It starts and ends like the first one.
 
 ## Logs to a syslog server
 

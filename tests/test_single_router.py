@@ -7,7 +7,7 @@ from conftest import load, problems
 from nft import Packet, run
 from test_generate import blocks
 
-from routemox import generate
+from routemox import generate, monitor
 from routemox.generate import dns, firewall
 
 KEEPALIVED = "/etc/keepalived/keepalived.conf"
@@ -73,6 +73,7 @@ def test_adding_the_second_router_changes_nothing_for_devices(alone, site):
     before, after = generate.files(alone, "a"), generate.files(site, "a")
     # addresses, VLANs, the internet connection, shaping, IPv6 announcements, time, email, the page and port mapping
     may_differ = {KEEPALIVED, KEA, "/etc/routemox/firewall.nft", "/etc/unbound/unbound.conf.d/routemox-names.conf"}
+    may_differ.add(str(monitor.PLACES))  # the addresses of both routers
     changed = {path for path in before if before[path] != after[path]}
     assert changed == may_differ
     assert set(after) - set(before) == {"/etc/conntrackd/conntrackd.conf", "/etc/ssh/sshd_config.d/routemox.conf"}

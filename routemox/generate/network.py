@@ -19,6 +19,11 @@ SYSCTLS = {
     "net.ipv6.conf.all.forwarding": 1,
     # carry on with open connections the other router was handling
     "net.netfilter.nf_conntrack_tcp_loose": 1,
+    # A connection that was reset, and UDP with only a few packets, can be looked up for 2 minutes like all others. The
+    # kernel forgets them after 10 and 30 seconds, UDP also if it was answered within 2 seconds, as most DNS queries
+    # are (nf_conntrack_proto_udp.c). For UDP, RFC 4787 demands at least 2 minutes (REQ-5)
+    "net.netfilter.nf_conntrack_tcp_timeout_close": 120,
+    "net.netfilter.nf_conntrack_udp_timeout": 120,
     # ask for devices' MACs from the router's own address, never the shared one: otherwise devices learn the wrong MAC
     # for the gateway and keep sending to a router that has gone idle (measured)
     "net.ipv4.conf.all.arp_announce": 2,

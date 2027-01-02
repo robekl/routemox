@@ -983,7 +983,7 @@ class Control:
         self.changes.share(keys.FILE, make)
 
     def key_new(self, given, asker):
-        """Returns the key, which is shown once. given: `name`, and `devices` if it may read those too"""
+        """Returns the key, which is shown once. given: `name`, and `devices` and `connections` if it may read those"""
         self.here()
         if not asker["https"]:
             refuse("https-for-keys")
@@ -991,7 +991,8 @@ class Control:
         name = tidy(name) if isinstance(name, str) else ""
         if not 1 <= len(name) <= keys.LONGEST_NAME:
             refuse("bad-key-name")
-        key, reads = keys.new_key(), [keys.STATUS, *([keys.DEVICES] if given.get("devices") is True else [])]
+        more = [part for part in (keys.DEVICES, keys.CONNECTIONS) if given.get(part) is True]
+        key, reads = keys.new_key(), [keys.STATUS, *more]
 
         def change(known):
             if name in known:

@@ -12,7 +12,8 @@ import json
 import secrets
 
 FILE = "keys.json"  # in /etc/routemox
-STATUS, DEVICES = "status", "devices"  # what a key may read. All may read the first
+# What a key may read. All may read the first
+STATUS, DEVICES, CONNECTIONS = "status", "devices", "connections"
 MOST = 20
 LONGEST_NAME = 40
 START = "routemox_"  # so that a key that was published by mistake can be recognized

@@ -88,7 +88,7 @@ that an older version set up. If it is something else, add a look for it to `lab
 | `discovery.py` | mDNS between two networks, and what must stay in its own |
 | `letters.py` | Email alerts: a test, one that waits for the provider, and none twice |
 | `signin.py` | SSH to the routers: which keys, from which networks, and what happens to open sessions |
-| `monitoring.py` | What can be read with a key and what cannot, also through a handover. The IPv6 addresses of a device, and a device with a static address. With `prometheus` behind it, Prometheus itself reads the numbers |
+| `monitoring.py` | What can be read with a key and what cannot, also through a handover. The IPv6 addresses of a device, and a device with a static address. Which device had a connection that a sensor at the WAN saw. With `prometheus` behind it, Prometheus itself reads the numbers |
 | `journal.py` | The journal on a syslog server (rsyslog, as in the guide): while it is away and a router restarts, through a handover, and with another certificate |
 | `remote.py` | Tailscale: one name for the active router, SSH through it, and a handover. Needs an account of your own |
 | `intercept.py` | DNS and NTP queries to other servers, and what is left out |

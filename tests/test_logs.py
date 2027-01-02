@@ -174,6 +174,13 @@ def certificates(tmp_path_factory):
     )
 
 
+def hang_up(one):
+    """On Linux, close() alone does not end what another thread waits for on this socket, and shutdown() does."""
+    for end in (lambda: one.shutdown(socket.SHUT_RDWR), one.close):
+        with contextlib.suppress(OSError):  # a Mac does not shut down a socket that only listens
+            end()
+
+
 class Server:
     """Takes messages. crt: with TLS. stop: after so many bytes it closes the connection."""
 
@@ -206,8 +213,7 @@ class Server:
 
     def close(self):
         for one in (self.socket, *self.open):
-            with contextlib.suppress(OSError):
-                one.close()
+            hang_up(one)
 
 
 @pytest.fixture
@@ -419,7 +425,7 @@ def test_the_server_closes_the_connection(sender, server):
     good, thread, ended = while_it_runs(sender.make(there), lambda: there.open)
     assert good
     for one in there.open:
-        one.close()
+        hang_up(one)
     thread.join(5)
     assert [e.code for e in ended] == ["closed"]
 
@@ -435,7 +441,7 @@ def test_a_server_that_takes_a_connection_and_closes_it_is_no_success(sender, se
     """One that wants a certificate from the router does that with TLS 1.3, and so does a proxy without a server."""
     there = server(stop=1)
     sender.entries, one = [entry(1)], sender.make(there)
-    there.socket.close()
+    there.close()
 
     class Closes(Server):
         def run(self):

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -213,13 +214,31 @@ def show(answers, facts):
     print()
 
 
+LOOK_SECONDS = 0.2
+
+
+def until_over(over, count):
+    """Wait until over holds count entries. Ctrl+C counts at every moment of it, which these do not give:
+    - one long wait: a signal that comes just before Python begins to wait does not wake it up
+    - wait() of concurrent.futures: a signal can leave a lock taken that the lanes need
+    - this loop inside carry_out: a signal at the jump back to its start gets past the except there"""
+    while len(over) < count:
+        time.sleep(LOOK_SECONDS)
+
+
 def carry_out(steps, hosts, done=None, then="nothing was undone", begun=None):
     """Run the steps in order; lanes next to each other run at the same time. Everything stops at the first failure.
     begun, done: lists that get each step that began, and each that worked. then: what a failure means."""
     failed = threading.Event()
     numbered = list(enumerate(steps, 1))
 
-    def run(lane):
+    def run(lane, over):
+        try:
+            work(lane)
+        finally:
+            over.append(lane)
+
+    def work(lane):
         with tempfile.NamedTemporaryFile(prefix="routemox-install-", suffix=".log", delete=False) as log:
             for i, step in lane:
                 if failed.is_set():
@@ -246,7 +265,11 @@ def carry_out(steps, hosts, done=None, then="nothing was undone", begun=None):
             lanes.setdefault(n[1].lane, []).append(n)
         with ThreadPoolExecutor() as pool:
             try:
-                list(pool.map(run, lanes.values()))
+                over = []
+                running = [pool.submit(run, lane, over) for lane in lanes.values()]
+                until_over(over, len(running))
+                for one in running:
+                    one.result()
             except KeyboardInterrupt:
                 failed.set()
                 for step in hosts.stop():

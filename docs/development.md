@@ -152,6 +152,10 @@ There is no build step. The web page is plain HTML, CSS and JavaScript.
 
 What a test should be like is under [Principles](#principles).
 
+**On Debian, test only on the newest point release** of the major version: the newest 13.x for Debian 13, the newest 14.x for Debian 14. A result on
+an older one does not count. Images and container templates can be behind, so run `apt-get update && apt-get full-upgrade` first and compare `/etc/debian_version` with [Debian's releases](https://www.debian.org/releases/).
+`tests/real_programs.sh` installs the updates itself.
+
 GitHub Actions also runs `tests/real_programs.sh` on Debian 13 for every push. It gives each generated file to the program that reads it. With
 Docker, you can run it yourself:
 

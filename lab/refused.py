@@ -3,8 +3,8 @@ About 5 minutes, and up to 5 more shortly before a full hour.
 
   python3 -B lab/refused.py                 OTHER=HOST before it if router b is on another host
 
-Run on the Proxmox host. The provider sends 200,000 packets with made-up addresses, inside the lab only. Each line
-starts with OK or FAILED. At the end, the settings are as before, and the same router as before is active.
+Run on the Proxmox host. The provider sends packets with made-up addresses, inside the lab only. Each line starts
+with OK or FAILED. At the end, the settings are as before, and the same router as before is active.
 """
 
 import json
@@ -18,7 +18,7 @@ from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, PROVIDER, ROUTERS
 
 UNIT = "routemox-firewall-log"
 MOST_MB = 20
-FLOOD = 200_000
+FLOOD, LONGEST = 50_000, 60  # at least so many packets, and seconds after which it ends in any case
 # Tries to open each [address, port], and waits for none
 TRY = """
 import json, socket, sys
@@ -29,15 +29,27 @@ for to, port in json.load(sys.stdin):
     except OSError: pass
     s.close()
 """
-# UDP packets from 250 addresses that nobody has (RFC 5737). Over IPv4, UDP may go without a checksum (RFC 768), and
-# conntrack would call TCP with a wrong one invalid, which the log leaves out
+# UDP packets, each from the next of 131,072 addresses. UDP may go without a checksum (RFC 768). Conntrack calls TCP
+# with a wrong one invalid, and the log leaves that out if the sender may exist
 SEND = """
-import random, socket, struct, sys
-to, port, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+import socket, struct, sys
+to, port, count, first = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+first = struct.unpack(">I", socket.inet_aton(first))[0]
 s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW)
 for n in range(count):
-    head = struct.pack(">BBHHHBBH", 0x45, 0, 28, n & 65535, 0, 60, 17, 0) + bytes([192, 0, 2, n % 250])
+    source = struct.pack(">I", first + n % 131072)
+    head = struct.pack(">BBHHHBBH", 0x45, 0, 28, n & 65535, 0, 60, 17, 0) + source
     s.sendto(head + socket.inet_aton(to) + struct.pack(">HHHH", 1024 + n % 60000, port, 8, 0), (to, 0))
+"""
+FEW = "192.0.2.1"  # RFC 5737: nobody has it, and the firewall takes it for an address of the internet
+# 198.18.0.0/15, RFC 2544: the firewall blocks it as an impossible sender. Each address has a limit of its own in the
+# log. With few addresses, the flood would soon stop there and leave the limit for the whole internet alone
+MANY = "198.18.0.0"
+BURST = """
+import sys
+sys.path.insert(0, "/opt/routemox")
+from routemox.generate import firewall
+print(firewall.LOG_ALL.split()[2])
 """
 READ = """
 import json, sys
@@ -63,9 +75,9 @@ def rights(router):
     return good and not any(int(v, 16) for k, v in found.items() if k.startswith("Cap")), found
 
 
-def counted(router):
-    """What the firewall has blocked from the internet, also what it did not hand over"""
-    said = inside(ROUTERS[router], "nft", "list", "counter", "inet", "routemox", "blocked_internet")
+def counted(router, side="internet"):
+    """What the firewall has blocked from this side, also what it did not hand over"""
+    said = inside(ROUTERS[router], "nft", "list", "counter", "inet", "routemox", f"blocked_{side}")
     return int(re.search(r"packets (\d+)", said)[1])
 
 
@@ -95,7 +107,7 @@ def main():
             say(good, f"the program on router {router} has no rights {found}")
         start = int(time.time())
         tries(GUEST, [home, 22], [home, 22], [GUEST_GATEWAY, 22])
-        inside(PROVIDER, "python3", "-c", SEND, wan, "22", "5")
+        inside(PROVIDER, "python3", "-c", SEND, wan, "22", "5", FEW)
         wanted = {("home", f"{home}:22"), ("router", f"{GUEST_GATEWAY}:22")}
         mine = lambda: {(f["to"], f["destination"]) for f in lines(here, start) if f.get("mac") == mac}  # noqa: E731
         say(until(10, lambda: mine() == wanted), f"it says what the guest's device tried: {mine()}")
@@ -120,28 +132,41 @@ def main():
             "--quiet",
             "--unit=rmx-flood",
             "--collect",
+            f"--property=RuntimeMaxSec={LONGEST}",
             "python3",
             "-c",
             SEND,
             wan,
             "23",
-            str(FLOOD),
+            str(10**9),
+            MANY,
         )
-        time.sleep(1)
-        tries(GUEST, [home, 2222])
-        say(
-            until(10, lambda: any(f.get("destination") == f"{home}:2222" for f in lines(here, start))),
-            "a device's attempt is in the log during a flood from the internet",
-        )
-        say(until(60, lambda: inside(PROVIDER, "systemctl", "is-active", "rmx-flood").strip() != "active"), "it ended")
+        # Each attempt is one packet, and a flood can push it out before the firewall sees it. Then the device tries
+        # again
+        for first in (2222, 2232, 2242):
+            places = [[home, first + n] for n in range(3)]
+            was = counted(here, "inside")
+            tries(GUEST, *places)
+            reached = counted(here, "inside") - was
+            if reached >= len(places):
+                break
+        flooding = inside(PROVIDER, "systemctl", "is-active", "rmx-flood").strip() == "active"
+        say(flooding, "a device makes its attempts during a flood from the internet")
+        say(reached >= len(places), f"the firewall saw {reached} packets from devices meanwhile")
+        wanted = {f"{to}:{port}" for to, port in places}
+        found = lambda: {f["destination"] for f in lines(here, start) if f.get("mac") == mac} & wanted  # noqa: E731
+        say(until(15, lambda: found() == wanted), f"and the log has each of them: {sorted(found())}")
+        until(LONGEST, lambda: counted(here) - before_flood > FLOOD)
+        inside(PROVIDER, "systemctl", "stop", "rmx-flood")
         say(not state(here).get("failed"), "the router works as before")
         left = lambda: sum(int(f["packets"]) for f in lines(here, start) if f["what"] == "LEFT-OUT")  # noqa: E731
         came = counted(here) - before_flood
-        say(came > FLOOD / 2, f"{came} of its {FLOOD} packets got to the firewall")
+        say(came > FLOOD, f"{came} packets of the flood got to the firewall")
         shown = lambda: sum(int(f["packets"]) for f in lines(here, start) if f["from"] == "internet")  # noqa: E731
         until(240, lambda: shown() >= came * 0.99)
         seen = [f for f in lines(here, start) if f["what"] == "BLOCKED" and f["from"] == "internet"]
-        say(0 < len(seen) <= 300, f"{len(seen)} lines about the flood")
+        burst = int(inside(ROUTERS[here], "python3", "-B", "-c", BURST))
+        say(burst < len(seen) <= 300, f"{len(seen)} lines about the flood: it used up the limit for the internet")
         say(abs(shown() - came) <= came * 0.01, f"and {left()} packets were left out, {shown()} of {came} together")
         used = inside(ROUTERS[here], "systemctl", "show", "--value", "-p", "MemoryCurrent", UNIT).strip()
         used = round(int(used) / 1048576, 1) if used.isdigit() else None

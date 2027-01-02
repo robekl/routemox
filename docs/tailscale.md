@@ -1,6 +1,6 @@
 # Tailscale
 
-With [Tailscale](https://tailscale.com), your devices reach the active router from anywhere, under one name that stays the
+With [Tailscale](https://tailscale.com), an excellent service that makes a VPN easy, your devices reach the active router from anywhere, under one name that stays the
 same after a failover: the web page, and SSH if it is on. Through SSH you also reach the devices in your networks. No port is
 opened to the internet.
 

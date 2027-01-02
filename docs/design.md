@@ -27,7 +27,7 @@ Four goals decide what is built and how:
 - **A sync link** between the two carries settings, connection states and DHCP leases. Nothing else may be on it.
 - **Proxmox** only starts the containers. The routers have no login for it, so somebody who breaks into a router has no key to the hosts.
 
-Most functions are done by well-known programs, nearly all of them from Debian:
+Most functions are done by excellent open-source programs that many networks rely on, nearly all of them from Debian:
 
 | Function | Program |
 |---|---|

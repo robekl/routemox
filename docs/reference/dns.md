@@ -7,7 +7,7 @@ The names in your networks, the DNS blacklist, the time, and finding devices in 
 The DNS blacklist blocks the names of ads, trackers and harmful sites for every device that uses the router as its DNS server: Unbound
 answers that such a name does not exist (NXDOMAIN). It is on after the installation (`dns.blocking.enabled`).
 
-- **The list** is OISD small (`https://small.oisd.nl/rpz`): about 71,000 names, 4 MB (December 2026). It is under GPL-3.0. The router
+- **The list** is OISD small, a carefully maintained list that rarely blocks something useful (`https://small.oisd.nl/rpz`): about 71,000 names, 4 MB (December 2026). It is under GPL-3.0. The router
   downloads it from there, and Routemox contains no copy.
 - **Not blocked:** ads that come from the same name as the web page around them, and anything for a device that asks another DNS server
   (see ["DNS interception"](#dns-interception)), such as an iPhone with [iCloud Private Relay](#icloud-private-relay).
@@ -98,7 +98,7 @@ after the installation (`dns.intercept`).
 
 - **Covered:** queries to port 53, over UDP and TCP, over IPv4 and IPv6, to any address outside your networks.
 - **Not covered:** DNS over TLS, DNS over HTTPS, [iCloud Private Relay](#icloud-private-relay), and queries to DNS servers in your networks.
-- **What may stop working:** a recursive resolver of your own, such as Pi-hole with Unbound, because it asks authoritative servers
+- **What may stop working:** a recursive resolver of your own, such as the wonderful Pi-hole with Unbound, because it asks authoritative servers
   directly; zone transfers and dynamic updates (RFC 2136) to an external server; and a device that needs a certain DNS server without a
   VPN. Leave these devices out.
 - **Leaving out** (under "Advanced options"): whole networks, and devices with a reservation by MAC address. The firewall recognizes the
@@ -167,7 +167,7 @@ installation (`mdns`).
   that lets guests use a printer, only the printer's own responses reach the guests, over IPv4.
 - **Finding is not reaching.** An app that finds a device but cannot use it needs access under "May reach", or an exception. A few devices
   also open connections back to the phone; then the device's network needs access to the phone's network.
-- **Not every app uses mDNS.** Some look for their devices with SSDP or a broadcast, which the router does not pass on, such as those for Roku players, and for Kasa and Tuya plugs. Sonos says that its app and its
+- **Not every app uses mDNS.** Some look for their devices with SSDP or a broadcast, which the router does not pass on, such as those for the popular Roku players, and for the handy Kasa and Tuya plugs. Sonos, known for fine speakers, says that its app and its
   speakers must be in the same network. Put such a device and the phones that use it into one network.
 - **Connect only networks whose devices you trust that far.** mDNS has no authentication, and the router passes responses on unchanged. A
   device in a network that the home network may reach can claim to be a printer, or answer for the name of another device. With an

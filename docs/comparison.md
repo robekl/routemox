@@ -2,6 +2,8 @@
 
 Routemox beside other router software, from each maker's own documentation, source or release notes, read in December 2026, and the rows about Prometheus and syslog in January 2027.
 
+All of these are good products with many happy users, and most can do things that Routemox cannot. This table helps to find the one that fits your home.
+
 **Yes** · **Part:** an add-on, a manual rule, or only some of it · **–** not found in the documentation, or not
 offered · **No:** the documentation says so · **Planned:** will be supported in a future version of Routemox ·
 **?** not checked

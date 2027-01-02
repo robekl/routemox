@@ -32,7 +32,7 @@ Take screenshots of its pages, and save its settings to a file if it can do that
 - **Devices that it keeps from the internet,** with their MAC addresses. Routemox does not know them, so after you connect it, they have internet access
   until you block them on the page "Devices".
 - **What else it does for you,** such as a VPN, dynamic DNS or blocked websites.
-- **Connections to other places** that it joins into one network with yours, for example with ZeroTier (a layer 2 bridge). Routemox cannot replace such a bridge.
+- **Connections to other places** that it joins into one network with yours, for example with the clever ZeroTier (a layer 2 bridge). Routemox cannot replace such a bridge.
   Keep a small device for it, or a container on your Proxmox host.
 - **The MAC address of its WAN,** if your provider only accepts a device that it knows.
 
@@ -132,7 +132,7 @@ Routemox replaces only the router. The old one can stay as access point and swit
 
 ### Before you choose access point mode
 
-- **The separate guest Wi-Fi may be gone.** In this mode, many of [Netgear's routers](https://kb.netgear.com/26765) (January 2027), for example, have no guest network, and other makers' devices may put guests into the same network as
+- **The separate guest Wi-Fi may be gone.** In this mode, many of [Netgear's popular routers](https://kb.netgear.com/26765) (January 2027), for example, have no guest network, and other makers' devices may put guests into the same network as
   everybody else. Look up what the maker says. For guests in a network of their own, you need an access point that can put each Wi-Fi name into a VLAN.
 - **Google Nest Wifi and Google Wifi,** two popular systems that are easy to set up, have this mode only with a single device: "If you want to create a mesh network with multiple
   devices, your router or primary Wifi point cannot be in bridge mode" ([Google](https://support.google.com/googlehome/answer/6240987), January 2027). With several, use only one of them, get other access

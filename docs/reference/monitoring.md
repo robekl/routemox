@@ -36,6 +36,8 @@ and 503 while the router does not know the answer, for example in the first seco
 
 ### Prometheus
 
+[Prometheus](https://prometheus.io) is an excellent open-source monitoring system. This is what it needs to read from the routers:
+
 ```yaml
 scrape_configs:
   - job_name: routemox
@@ -101,7 +103,7 @@ groups:
 
 ### Home Assistant
 
-The [RESTful integration](https://www.home-assistant.io/integrations/rest/) makes several sensors from one request. In `configuration.yaml`:
+[Home Assistant](https://www.home-assistant.io) is the wonderful open-source center of many smart homes. The [RESTful integration](https://www.home-assistant.io/integrations/rest/) makes several sensors from one request. In `configuration.yaml`:
 
 ```yaml
 rest:
@@ -229,8 +231,8 @@ systemd starts this program with the first request, and it ends after <!-- page_
 
 ## Logs to a syslog server
 
-Off after the installation. Each router then sends its systemd journal to a syslog server, as messages in the format of RFC 5424, over TLS (RFC 5425). Graylog,
-Grafana Alloy for Loki, rsyslog, syslog-ng and many NAS devices can receive that.
+Off after the installation. Each router then sends its systemd journal to a syslog server, as messages in the format of RFC 5424, over TLS (RFC 5425). Many good programs can receive that: Graylog,
+Grafana Alloy for Loki, rsyslog, syslog-ng and many NAS devices.
 
 Turn it on on the page "Monitoring": enter the server, press "Show its certificate", compare the fingerprint with the one on the server, press "It is the same: use it", and save.
 
@@ -304,5 +306,5 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 ### How it is built
 
 A program of its own sends the messages, `routemox-logs`. It runs all the time while logs are on, as a user that exists only while it runs. It may read the
-journal, and cannot change files of the router. Debian has programs for this too, and each has a drawback here (read in January 2027): `systemd-netlogd` 1.4.4 does not separate messages over TLS and does not check
-the server's name, rsyslog's module for the journal is not supported by its project, and `systemd-journal-upload` speaks a protocol that few servers know.
+journal, and cannot change files of the router. Debian has good programs for this too. Routemox needs something else in addition (read in January 2027): messages that are separated over TLS, and a check of
+the server's name, which `systemd-netlogd` 1.4.4 leaves out; a way to read the journal that its makers support, which rsyslog's module is not; and a protocol that most servers know, while `systemd-journal-upload` has one of its own.

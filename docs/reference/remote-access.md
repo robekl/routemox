@@ -7,7 +7,7 @@ Reaching your home and the routers from somewhere else.
 A name of your own, such as `home.example.com`, can lead to your home from anywhere. When your internet provider gives you another
 address, the active router tells your DNS provider. It is off after the installation (`public_name` and `dns_provider`).
 
-- **DNS providers:** Cloudflare, deSEC and DuckDNS, and every provider that understands the "dyndns2" protocol, such as No-IP and Dynu.
+- **DNS providers:** Cloudflare, deSEC and DuckDNS, which all generously offer DNS free of charge, and every provider that understands the "dyndns2" protocol, such as No-IP and Dynu.
   With dyndns2, only the IPv4 address is updated, because each provider wants IPv6 in another way.
 - **What is changed:** only the A record of this name, and the AAAA record if you turn that on. At Cloudflare, your other choices for the
   record stay, such as the proxy. A name behind Cloudflare's proxy leads to Cloudflare, which passes on only web pages.
@@ -40,7 +40,7 @@ other failures from the third attempt on.
 
 ## Let's Encrypt
 
-The web page can have a certificate that every browser trusts, for a name in a domain of your own. The page stays closed to the
+Let's Encrypt, the great free service of a nonprofit organization, can give the web page a certificate that every browser trusts, for a name in a domain of your own. The page stays closed to the
 internet. It is off after the installation.
 
 - **What it needs:** Cloudflare or deSEC as the DNS provider and its token (see
@@ -64,7 +64,7 @@ internet. It is off after the installation.
 
 ## WireGuard
 
-A VPN server on the routers, for phones and laptops that are away from home. It is off after the installation (`wireguard`). It needs no
+WireGuard is a fast and elegant VPN. The routers can be its server, for phones and laptops that are away from home. It is off after the installation (`wireguard`). It needs no
 account anywhere, but a public address: with CGNAT, a device cannot find your home over IPv4.
 
 - **What its devices may do** is chosen as for a network: which networks they reach, internet access, the web page, and SSH to the

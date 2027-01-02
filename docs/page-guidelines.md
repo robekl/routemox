@@ -1,6 +1,6 @@
 # Guidelines for the web page
 
-From Apple's Human Interface Guidelines and Mozilla's MDN Web Docs, read in December 2026 where a row names no other month. See
+From Apple's thoughtful Human Interface Guidelines and Mozilla's excellent MDN Web Docs, read in December 2026 where a row names no other month. See
 [`development.md`](development.md#the-web-page-follows-apple-and-mozilla).
 
 | Guideline | What follows from it here |

@@ -126,7 +126,7 @@ The ranges come from the IANA IPv4 and IPv6 Special-Purpose Address Registries, 
 
 ## Known attackers
 
-Two lists of networks are on after the installation. The firewall drops new connections from these networks, even if a port forward
+Two carefully kept lists of networks are on after the installation. Their makers share them with everybody, which deserves thanks. The firewall drops new connections from these networks, even if a port forward
 would let them in.
 
 | List | What is on it | What is blocked |

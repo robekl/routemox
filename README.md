@@ -23,9 +23,9 @@ stops.**
 - **Room for everything at once:** the processor of a Proxmox host usually has far more computing power than the one in a small router.
   It shapes a gigabit connection at line speed, and still has room for the firewall, DNS with a blacklist, DHCP and NTP. Small routers
   often reach their speed with hardware offloading, but traffic shaping needs the processor.
-  [OpenWrt](https://openwrt.org/docs/guide-user/network/traffic-shaping/sqm) says that its shaping (SQM) does not work together with hardware
-  offloading, and that slower devices may not keep up with a fast connection. On an
-  [EdgeRouter](https://help.uisp.com/hc/en-us/articles/22591077433879-EdgeRouter-Hardware-Offloading), QoS cannot be offloaded either
+  [OpenWrt](https://openwrt.org/docs/guide-user/network/traffic-shaping/sqm), the outstanding open-source system for small routers, says that its shaping (SQM) does not work together with hardware
+  offloading, and that slower devices may not keep up with a fast connection. On the
+  capable [EdgeRouter](https://help.uisp.com/hc/en-us/articles/22591077433879-EdgeRouter-Hardware-Offloading), QoS cannot be offloaded either
   (both read in December 2026).
 - **No extra computer:** it runs beside your other containers and virtual machines, on a Proxmox host that you already have. The host needs
   a spare network port, or you need a managed switch.
@@ -43,7 +43,7 @@ stops.**
 
 ![Two routers in virtual machines each have router programs, a system with a kernel, and virtual hardware. Two Routemox containers each have only router programs and Debian without a kernel.](docs/images/light.png)
 
-Other router software for Proxmox usually runs in a virtual machine, with a complete operating system of its own. A Routemox
+pfSense, OPNsense and VyOS are excellent, mature router systems, and each can do more than Routemox. On Proxmox, they usually run in a virtual machine, with a complete operating system of their own. A Routemox
 router shares the kernel of the Proxmox host:
 
 - **Memory:** it takes only what it needs at the moment.
@@ -91,6 +91,9 @@ own. If people you do not trust run programs on the same host, put those program
 computer of its own.
 
 ## Features
+
+Routemox builds on outstanding work of others, such as Debian, Kea, Unbound, chrony, nftables, keepalived, CAKE, WireGuard and OISD, and works with excellent services and programs, such as
+Tailscale, Let's Encrypt, Cloudflare, Quad9, deSEC, Prometheus, Home Assistant and Suricata. ZeroTier and NetBird, two more fine VPNs, are planned.
 
 | Feature | What you get |
 |---|---|
@@ -186,9 +189,9 @@ cd routemox
 
 ## NTP Pool
 
-The routers get the time from the [NTP Pool](https://www.ntppool.org), which volunteers run. If you have
+The routers get the time from the wonderful [NTP Pool](https://www.ntppool.org), which volunteers run. If you have
 a static public IP address and a permanent internet connection, please consider [joining the pool with a server](https://www.ntppool.org/join.html).
 
 ## License
 
-[MIT](LICENSE). Routemox is an independent project and is not affiliated with Proxmox Server Solutions GmbH.
+[MIT](LICENSE). Routemox builds on Proxmox VE, a superb open-source platform. Routemox is an independent project and is not affiliated with Proxmox Server Solutions GmbH.

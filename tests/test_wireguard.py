@@ -647,7 +647,7 @@ def test_what_did_not_stop_the_update_is_told_all_the_same(capsys):
 
 
 def test_every_update_does_that_before_the_router_starts_again():
-    r = SimpleNamespace(host="one", router="a", container=101)
+    r = SimpleNamespace(host="one", router="a", container=101, startup="")
     done = [" ".join(step.command) for step in update.renew(r, SimpleNamespace(folder="/x", number="13.3"))]
     line = next(i for i, command in enumerate(done) if plan.load_modules(101) in command)
     assert line < next(i for i, command in enumerate(done) if plan.reboot(101) in command)

@@ -11,7 +11,7 @@ import pytest
 
 from routemox import live
 from routemox.installer import __main__ as install
-from routemox.installer import plan, update
+from routemox.installer import facts, plan, update
 from routemox.installer.update import Router
 
 NOW = 1_800_000_000
@@ -128,6 +128,22 @@ class World:
             )
             for r in found
         ]
+
+
+@pytest.mark.parametrize("works", [True, False])
+@pytest.mark.parametrize(("startup", "asked"), [("", 1), ("order=7", 0), ("up=30", 0)])
+def test_an_update_sets_the_start_order_unless_somebody_chose_one(tmp_path, startup, asked, works):
+    text = f"hostname: routemox-a\n{f'startup: {startup}' if startup else ''}\n[before]\nstartup: order=3\n"
+    r = replace(routers()[0], startup=facts.guest(text)["startup"])
+    (tmp_path / "pct").write_text(f'#!/bin/sh\necho "$*" >>"{tmp_path}/asked"\nexit {int(not works)}\n')
+    (tmp_path / "pct").chmod(0o755)
+    steps = [s.command for s in update.renew(r, WAYS[0]) if "--startup" in " ".join(s.command)]
+    assert len(steps) == asked
+    for command in steps:
+        path = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+        done = subprocess.run(command, env=path, check=True, capture_output=True, text=True)  # noqa: S603 - our own
+        assert (tmp_path / "asked").read_text().split() == ["set", str(r.container), "--startup", "order=1"]
+        assert done.stdout.startswith(plan.NOTE) is not works
 
 
 CASES = [{}, {"active": "b"}, {"count": 1}, {"new": "b"}, {"new": "a"}, {"new": "a", "active": "b"}]

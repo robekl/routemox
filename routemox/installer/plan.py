@@ -36,6 +36,9 @@ RESTART_SECONDS = 10  # a router on its own is away this long when it restarts (
 # One of a pair, while the other one is off ("A lost router" in docs/reference/measurements.md)
 WITHOUT_OTHER_SECONDS = 17
 DOWNLOADS = "setup"  # a fourth card, only while packages are installed
+# First up and last down on its host (pct(1), --startup). Proxmox does not wait until the router works. It would with
+# `up=`, but then every guest starts later
+FIRST = ("--startup", "order=1")
 CARDS = {WAN: "net0", INSIDE: "net1", SYNC: "net2", DOWNLOADS: "net3"}
 SYSCTL = "/usr/lib/systemd/systemd-sysctl"  # applies the files in /etc/sysctl.d, as at boot
 SOURCE = Path(__file__).resolve().parents[2]
@@ -462,6 +465,15 @@ if [ -e "$new" ]; then rm -f "$new"; fi
 true"""
 
 
+def look_after(container, startup):
+    """A command for the host, for what an older version did not set; None if there is nothing. What somebody chose
+    stays. If it fails, the update goes on."""
+    if startup:
+        return None
+    failed = shlex.quote(f"{NOTE}the start order of container {container} could not be set. Everything else works.")
+    return "sh", "-c", f"{shlex.join(('pct', 'set', str(container), *FIRST))} || echo {failed}"
+
+
 def create(answers, p, chosen, outside):
     """`wan` and `inside` start disconnected. On a network in use, a new router would otherwise claim the gateway
     address and answer DHCP next to the router that is already there. Beside a router that is in use, `sync` does too:
@@ -482,7 +494,7 @@ def create(answers, p, chosen, outside):
             "create the container",
             *("pct", "create", ct, chosen, "--hostname", f"routemox-{p.router}", "--tags", TAG, "--ostype", "debian"),
             *("--unprivileged", "1", "--features", "nesting=1", "--timezone", "host"),
-            *("--onboot", "1" if answers.start_with_host else "0"),
+            *("--onboot", "1" if answers.start_with_host else "0", *FIRST),
             *("--cores", str(CORES), "--memory", str(MEMORY_MB), "--swap", "0", "--rootfs", f"{p.storage}:{DISK_GB}"),
             *(word for name, text in cards.items() for word in (f"--{CARDS[name]}", text)),
         ),

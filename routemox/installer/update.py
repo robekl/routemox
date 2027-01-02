@@ -25,6 +25,7 @@ from routemox.installer.plan import (
     card,
     folder,
     load_modules,
+    look_after,
     program,
     reboot,
     steady,
@@ -63,6 +64,7 @@ class Router:
     routers: int = 1  # how many its settings are for
     link: str = ""  # stands for the key that it shares with the other router
     connected: bool = True  # to the internal networks
+    startup: str = ""  # its place in the host's start order, if somebody chose one
     changes: int = 0  # how many its history has. A new router has none until it hears the other one
     hears: bool = False  # the other router told it something just now
     status: dict = field(default_factory=dict)  # what it last said about itself
@@ -101,7 +103,7 @@ echo "$(sha256sum /{KEY}.pub 2>/dev/null | head -c 64) $(ls /{HISTORY} 2>/dev/nu
 
 def look(hosts, host, guest):
     """Ask a container about itself: everything at once, because each question takes a second or two."""
-    about = {"host": host, "container": guest["id"], "name": guest["name"]}
+    about = {"host": host, "container": guest["id"], "name": guest["name"], "startup": guest.get("startup", "")}
     try:
         said = hosts.output(host, ("pct", "exec", str(guest["id"]), "--", "sh", "-c", LOOK)).split("\n")
         facts, version, found, trial, older, older_build, link, settings, status, partner, defaults = [*said, ""][:11]
@@ -318,10 +320,11 @@ def restart(r):
 
 
 def renew(r, to):
-    new = to.folder
+    new, more = to.folder, look_after(r.container, r.startup)
     return [
         inside(r, f"put version {to.number} in place", "sh", f"{new}/{SCRIPT}", "use", new, r.router),
         Step(r.host, f"Router {r.router}: what its host does at each start", ("sh", "-c", load_modules(r.container))),
+        *([Step(r.host, f"Router {r.router}: start order on its host", more)] if more else []),
         *restart(r),
     ]
 

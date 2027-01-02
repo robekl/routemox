@@ -132,6 +132,7 @@ def guest(text):
         "name": values.get("hostname") or values.get("name", ""),
         "tags": [t for t in re.split(r"[;, ]", values.get("tags", "")) if t],
         "cards": {k: v for k, v in values.items() if re.fullmatch(r"net\d+", k)},
+        "startup": values.get("startup", ""),
     }
 
 

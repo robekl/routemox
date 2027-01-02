@@ -55,10 +55,13 @@ def run(tmp_path):
         "address": "10.1.1.9",
         "network": "home",
         "here": True,
+        "lease": True,
         "last_renewal": NOW,
+        "ipv6": [{"address": "fd00::9", "network": "home", "last_seen": NOW}],
     }
-    tv = phone | {"mac": "02:00:00:00:00:02", "name": "tv", "here": False}
-    there.write("listed", {"at": NOW, "devices": [phone, tv]})
+    tv = phone | {"mac": "02:00:00:00:00:02", "name": "tv", "here": False, "lease": False, "ipv6": []}
+    camera = tv | {"mac": "02:00:00:00:00:03", "name": "", "here": True}  # with a static address
+    there.write("listed", {"at": NOW, "devices": [phone, tv, camera]})
     there.monitor = Monitor(tmp_path, there.keys, there.kept, lambda: there.now)
     there.ask = lambda path, key=ALL, **more: answer(there.monitor, path, key, **more)
     return there
@@ -330,7 +333,16 @@ def test_units_in_json(run):
 def test_devices(run):
     got = run.ask("/api/v1/devices")
     assert got.headers["Content-Type"] == "application/json"
-    assert [(d["name"], d["here"]) for d in json.loads(got.text)["devices"]] == [("phone", True), ("tv", False)]
+    assert [(d["name"], d["here"]) for d in json.loads(got.text)["devices"]] == [
+        ("phone", True),
+        ("tv", False),
+        ("", True),
+    ]
+
+
+def test_the_list_that_an_older_version_wrote_counts_until_there_is_a_new_one(run):
+    run.write("listed", {"at": NOW, "devices": [{"mac": "02:00:00:00:00:01", "network": "home", "here": True}]})
+    assert samples(run.ask("/metrics").text)["routemox_devices"] == {("home",): 1}
 
 
 def test_the_document_names_everything_that_is_told(run):

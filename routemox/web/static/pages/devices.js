@@ -1,4 +1,5 @@
 import { advanced } from "../advanced.js";
+import { FACTS } from "../facts.js";
 import { deviceName, forgetDevice, networkOf, renameDevice } from "../model.js";
 import { act, call, change, request } from "../server.js";
 import { ago, atTime, button, check, dialog, field, h, input, menu, select, table, whileOff } from "../ui.js";
@@ -6,6 +7,11 @@ import { copy, list, open } from "./list.js";
 
 const order = (address) => (address ?? "255.255.255.255").split(".").reduce((n, part) => n * 256 + Number(part), 0);
 const mono = (text) => h("span", { class: "mono" }, text);
+// In a window of its own: an IPv6 address is too long for the table, and a device can have many
+const sixes = (d) => (d.ipv6?.length ? button(`IPv6 (${d.ipv6.length})`, () => dialog(`IPv6 addresses of ${d.reserved || d.name || d.mac}`, [
+  h("p", { class: "quiet" }, `Devices choose these themselves, and most use a new one every day. Each stays here for ${FACTS.addresses_days} days after its last use.`),
+  table("IPv6 addresses", ["Address", "Last seen"], d.ipv6.map((a) => [h("span", { class: "mono long", "data-six": true }, a.address), ago(a.last_seen * 1000)])),
+], null, { action: "" }), { class: "plain", "data-ipv6": d.mac, "aria-haspopup": "dialog", "aria-label": `IPv6 (${d.ipv6.length}): ${d.reserved || d.name || d.mac}` }) : "");
 const identity = (d) => (d.mac ? mono(d.mac) : h("span", { class: "mono long" }, d.client_id));
 
 const colons = (text) => { const plain = text.trim().toLowerCase().replaceAll("-", ":"); return /^[0-9a-f]+$/.test(plain) ? plain.match(/.{1,2}/g).join(":") : plain; };
@@ -101,16 +107,16 @@ export async function devices(place, state, told = []) {
   const actions = (d) => [
     d.reserved && h("span", { class: "tag" }, "Reserved"),
     admin && menu("Actions", name(d), [
-      !d.reserved && !d.gone && button("Reserve this address", () => reserve(d), { "data-reserve": d.mac }),
+      !d.reserved && !d.gone && !d.unleased && button("Reserve this address", () => reserve(d), { "data-reserve": d.mac }),
       d.mac && (d.blocked ? button("Allow internet access again", () => allow(d), { "data-allow": d.mac }) : button("Block internet access…", () => block(d, state, again), { "data-block": d.mac })),
       d.mac && button("Wake (Wake-on-LAN)", (event) => wake(d, event.target), { "data-wake": d.mac }),
     ]),
   ];
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
-    const rows = found.filter((d) => !d.gone || d.blocked || everyone).filter((d) => [d.name, d.reserved, d.note, d.dns, d.address, d.mac, d.client_id, d.network].join(" ").toLowerCase().includes(wanted)).sort((a, b) => order(a.address) - order(b.address));
+    const rows = found.filter((d) => !d.gone || d.blocked || everyone).filter((d) => [d.name, d.reserved, d.note, d.dns, d.address, d.mac, d.client_id, d.network, ...(d.ipv6 ?? []).map((a) => a.address)].join(" ").toLowerCase().includes(wanted)).sort((a, b) => order(a.address) - order(b.address));
     shown.replaceChildren(table("Devices", ["Name", "Address", "Network", "MAC address", "Last renewal", ""], rows.map((d) => [
-      h("div", { class: "long" }, d.reserved || d.name || h("span", { class: "quiet" }, "No name"), d.dns && h("div", { class: "quiet mono long", "data-dns": d.dns }, d.dns), d.note && h("div", { class: "quiet long", "data-note": true }, d.note), d.blocked && h("div", { class: "sign bad", "data-blocked": d.mac }, h("span", { "aria-hidden": "true" }, "✕"), h("span", {}, d.blocked.until ? `Blocked until ${atTime(d.blocked.until * 1000)}` : `Blocked by ${d.blocked.by}`))), mono(d.address ?? ""), d.network, identity(d), d.seen ? ago(d.seen * 1000) : h("span", { class: "quiet" }, "Not seen"),
+      h("div", { class: "long" }, d.reserved || d.name || h("span", { class: "quiet" }, "No name"), d.dns && h("div", { class: "quiet mono long", "data-dns": d.dns }, d.dns), d.note && h("div", { class: "quiet long", "data-note": true }, d.note), d.unleased && h("div", { class: "quiet", "data-unleased": d.mac }, "No DHCP lease"), d.blocked && h("div", { class: "sign bad", "data-blocked": d.mac }, h("span", { "aria-hidden": "true" }, "✕"), h("span", {}, d.blocked.until ? `Blocked until ${atTime(d.blocked.until * 1000)}` : `Blocked by ${d.blocked.by}`))), h("div", {}, mono(d.address ?? ""), sixes(d)), d.network, identity(d), d.seen ? `${d.unleased ? "Seen " : ""}${ago(d.seen * 1000)}` : h("span", { class: "quiet" }, "Not seen"),
       h("div", { class: "buttons" }, actions(d)),
     ]), refused ? refused[0].text : wanted ? "No device matches." : "No device has asked for an address yet."));
   };

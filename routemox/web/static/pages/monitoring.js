@@ -86,7 +86,7 @@ export function keys() {
   const add = () => {
     const name = input("", { autocapitalize: "sentences", placeholder: "Prometheus" }), devices = check(false);
     dialog("Add a key", [field("Name", name), h("p", { class: "quiet" }, "The key can read the state of the routers, the traffic, and how many devices are in each network."),
-      field("May read the list of devices too", devices, { help: "Names, IP addresses and MAC addresses, and when each device last renewed its DHCP lease. Home Assistant needs this to see who is at home." })], async (form) => {
+      field("May read the list of devices too", devices, { help: "Names, MAC addresses, IPv4 and IPv6 addresses, and when each was last used. Home Assistant needs this to see who is at home." })], async (form) => {
       const wanted = name.value.trim(), done = await proven("key-new", { name: wanted, devices: devices.checked });
       if (!(await told(done, form))) return false;
       once(wanted, done.ok);

@@ -131,6 +131,7 @@ There is no build step. The web page is plain HTML, CSS and JavaScript.
 | `routemox/attackers.py` | The lists of known attackers |
 | `routemox/blocked.py`, `wake.py` | Devices that may not use the internet, and Wake-on-LAN |
 | `routemox/tailscale.py` | Installing Tailscale, signing in, and offering the service |
+| `routemox/seen.py` | Which addresses each device uses, also IPv6 addresses that it chose itself |
 | `routemox/timeline.py`, `event_text.py`, `alerts.py`, `metrics.py` | The timeline, email alerts, and the values for the graphs |
 | `routemox/acme.py`, `lookup.py` | The certificate from Let's Encrypt, and DNS questions to a domain's own servers |
 | `routemox/wireguard.py` | The VPN server: its interface, its key, and new devices |

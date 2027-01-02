@@ -74,6 +74,7 @@ GOODBYE_SECONDS = 1
 ATTACKERS_SECONDS = 600
 BLOCKED_SECONDS = 5  # whoever blocks a device tells the other router and the firewall at once
 BLOCKED_AGAIN_SECONDS = 60
+SEEN_AGAIN_SECONDS = 600
 CHOSEN_SECONDS = 60  # see `chosen`
 CERTIFICATE_SECONDS = 60  # how often it is looked at whether it is time to renew it
 LOGS_SECONDS = 60  # without a word from logs.py. It writes every 5, but a connection can take longer
@@ -273,6 +274,7 @@ class Watch:
         self.certificate_problem, self.certificate_again = None, 0
         self.logs_silent_since = None
         self.name_problem = None  # why the public name does not lead here
+        self.seen_at = 0
         self.blocked_due = {}  # {what is to be done about blocked devices: when}
         self.stale, self.stale_at = [], 0
         self.calm_since = None
@@ -711,6 +713,17 @@ class Watch:
                 self.blocked_due[what] = now + BLOCKED_AGAIN_SECONDS
                 start(what)
 
+    def look_after_seen(self, mine, now):
+        """The router that stands by does not see what devices send. So it gets the list of their addresses now and
+        then, and has it when it takes over. That is more often than a device without a lease would seem to be gone."""
+        partner = self.heard if self.heard and now - self.heard["at"] <= handover.FRESH_SECONDS else {}
+        shortest = min(n.lease_minutes for n in self.site.networks.values()) * 60
+        due = not 0 <= now - self.seen_at < min(SEEN_AGAIN_SECONDS, shortest / 2)
+        # without "seen" in its report, it runs an older version, which does not know the question
+        if mine["role"] == ACTIVE and partner.get("seen") and due:
+            self.seen_at = now
+            start("share-seen")
+
     def look_after_updates(self, mine, now):
         """Services that still use files from before an update. The router that stands by restarts for that; the active
         one only says so (see stale.py)."""
@@ -814,6 +827,7 @@ class Watch:
             "certificate": self.certificate_problem,
             **self.sending_logs(now),
             "blocked": blocked.identity(blocked.saved(KEPT, RUN, now)),
+            "seen": True,  # this version knows the question, see `look_after_seen`
             "held": fact["router"] == self.router,
             "back": wants_back(now),
             **self.in_step(now),
@@ -825,6 +839,7 @@ class Watch:
         self.look_after_list(mine, now)
         self.look_after_attackers(mine, now)
         self.look_after_blocked(mine, now)
+        self.look_after_seen(mine, now)
         self.look_after_backup(mine, now)
         self.look_after_name(mine, now)
         self.look_after_certificate(mine, now)

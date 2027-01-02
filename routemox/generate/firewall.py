@@ -47,6 +47,9 @@ REMEMBER, MOST_REACHED = 86400, 1000  # seconds; entries in each set
 # Devices that may not use the internet, filled by blocked.py, and the addresses at which they were seen
 BLOCKED, BLOCKED_AT = "blocked", {4: "blocked4", 6: "blocked6"}
 LEARNED_SECONDS, MOST_LEARNED = 3600, 5000
+# The addresses that devices use, filled by the firewall itself. seen.py reads them at least every 5 minutes. Each
+# network has sets of its own, so that a device that uses very many addresses takes room only from its own network.
+SEEN_SECONDS, MOST_SEEN = 900, 2000
 # Source addresses that no host on the internet has (IANA Special-Purpose Address Registries, read in December 2026).
 # Documentation addresses are left out: the lab uses them as its internet.
 IMPOSSIBLE = ("0.0.0.0/8", "127.0.0.0/8", "224.0.0.0/3")  # the last one: multicast and reserved
@@ -274,6 +277,33 @@ def _blocked(settings):
         *(f"{out} {ip} saddr @{name} delete @{name} {{ {ip} saddr }}" for ip, name in ways),
         *(f"{back} {ip} daddr @{name} drop" for ip, name in ways),
     ]
+
+
+def seen_sets(n):
+    """{4 or 6: the name of the set with the addresses that devices use in this network}"""
+    versions = (4,) if n.ipv6_subnet is None else (4, 6)
+    return {v: f"seen{v}_{n.vlan or 'untagged'}" for v in versions}
+
+
+def _seen(settings):
+    """Notes which addresses devices use. Only what begins a connection, or belongs to none such as neighbor discovery,
+    so what is open costs nothing more. A new IPv6 address shows before its first use, because a device asks first
+    whether somebody has it: from no address, with the new one as the target."""
+    rules, possible = [], braces(("2000::/3", LOCAL_IPV6))
+    for n in settings.networks.values():
+        cards, sets = quoted(n.interfaces), seen_sets(n)
+        base = f"iifname {cards} ct state {{ new, untracked }}"
+        rules.append(f"{base} ip saddr {n.subnet} update @{sets[4]} {{ ether saddr . ip saddr }}")
+        if 6 in sets:  # noqa: PLR2004
+            six = f"update @{sets[6]} {{ ether saddr ."
+            rules.append(f"{base} ip6 saddr {possible} {_FROM} {cards} {six} ip6 saddr }}")
+            # without VLANs, this one is seen on the card itself: the others take only what is for their own groups
+            asked = quoted((*n.interfaces, *([INSIDE] if n.vlan is None else [])))
+            rules.append(
+                f"iifname {asked} ip6 saddr :: icmpv6 type nd-neighbor-solicit icmpv6 taddr {possible} "
+                f"{six} icmpv6 taddr }}"
+            )
+    return rules
 
 
 def _strangers(settings):
@@ -538,10 +568,18 @@ def table(settings, router):
         f"  set {name} {{ type {types[v]}; size {MOST_LEARNED}; flags dynamic,timeout; timeout {LEARNED_SECONDS}s; }}"
         for v, name in BLOCKED_AT.items()
     ]
+    out += [
+        f"  set {name} {{ type ether_addr . {types[v]}; size {MOST_SEEN}; flags dynamic,timeout; "
+        f"timeout {SEEN_SECONDS}s; }}"
+        for n in settings.networks.values()
+        for v, name in seen_sets(n).items()
+    ]
     if settings.pair:
         out.append(f"  set {MOVED} {{ type ipv4_addr; flags timeout; }}")
     strangers = ["type filter hook prerouting priority mangle; policy accept;", *_strangers(settings)]
+    seen = ["type filter hook prerouting priority mangle - 1; policy accept;", *_seen(settings)]
     for name, rules in (
+        ("seen", seen),
         ("strangers", strangers),
         ("input", chain_in),
         ("forward", forward),

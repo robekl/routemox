@@ -2,7 +2,19 @@
 of its own: the server puts this into index.html. Defaults are not here. They come with the settings, from the router
 that will save them."""
 
-from routemox import accounts, alerts, change, event_text, handover, history, metrics, public_keys, settings, timeline
+from routemox import (
+    accounts,
+    alerts,
+    change,
+    event_text,
+    handover,
+    history,
+    metrics,
+    public_keys,
+    seen,
+    settings,
+    timeline,
+)
 from routemox.generate import tailscale
 from routemox.installer.plan import RESTART_SECONDS
 
@@ -20,6 +32,7 @@ FACTS = {
     "alerts_per_hour": alerts.MOST_PER_HOUR,
     "alert_troubles": alerts.WORDS,
     "changes_kept": history.KEEP,
+    "addresses_days": seen.KEEP_SECONDS // 86400,
     "traffic": metrics.VALUES,
     "network_sizes": [settings.SMALLEST_NETWORK, settings.LARGEST_NETWORK],
     "pools": settings.POOLS,

@@ -31,6 +31,7 @@ from routemox import (
     link,
     metrics,
     release,
+    seen,
     settings,
     timeline,
     web,
@@ -121,6 +122,7 @@ def make(folder):
         week = {"address": "10.10.10.58", "network": "home", "last": int(time.time()) - 7 * 86400, "here": False}
         known = {"02:00:00:00:00:52": {"name": "Annes-iPhone"}, "02:00:00:00:00:58": {"name": "old-laptop", **week}}
         (root / "var/lib/routemox/devices.json").write_text(json.dumps(known))
+        (root / "var/lib/routemox" / seen.NAME).write_text(json.dumps(addresses(int(time.time()))))
     first = routers["a"]
     first.begin()
     people = accounts.Accounts(first.folder)
@@ -227,6 +229,19 @@ def traffic(now):
                 + [0, 0.3 if up == LIMITS[1] else 0, 0, 0]
             )
     return points
+
+
+def addresses(now):
+    """What seen.py knows: devices with IPv6, and a camera with a static address"""
+    prefixes = ("fd12:3456:789a:a:", "2001:db8:5e:a:")  # the network's own, and one from the provider
+    six = {"50": (":50",), "52": ("1c8e:44ff:fe10:9a3b", "a9f1:27c3:60d8:b412"), "53": ("2c4b:9dff:fe31:77c0",)}
+    found = {f"02:00:00:00:00:{n}": {"home": {}} for n in (*six, "59")}
+    for n, ends in six.items():
+        for i, end in enumerate(ends):
+            for prefix in prefixes:
+                found[f"02:00:00:00:00:{n}"]["home"][prefix + end] = now - 120 - 5400 * i
+    found["02:00:00:00:00:59"]["home"]["10.10.10.59"] = now - 600
+    return found
 
 
 def leases():

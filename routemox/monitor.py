@@ -163,7 +163,7 @@ def metrics(folder, now):
     networks = {}
     for d in listed(folder, now).get("devices", []):
         if d["network"]:
-            networks[d["network"]] = networks.get(d["network"], 0) + bool(d["here"])
+            networks[d["network"]] = networks.get(d["network"], 0) + bool(d.get("lease", d["here"]))
     page.add("devices", "Devices with a valid DHCP lease.", [({"network": n}, c) for n, c in sorted(networks.items())])
     return page.text()
 

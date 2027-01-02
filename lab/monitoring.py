@@ -1,4 +1,4 @@
-"""What Prometheus, Home Assistant and scripts can read, and who can. About 1 minute.
+"""What Prometheus, Home Assistant and scripts can read, and who can. About 3 minutes.
 
   python3 -B lab/monitoring.py              OTHER=HOST before it if router b is on another host
   python3 -B lab/monitoring.py prometheus   also with Prometheus itself, which it installs on the device at home
@@ -7,6 +7,7 @@ Run on the Proxmox host. It makes an account and two keys only for this, and rem
 FAILED.
 """
 
+import ipaddress
 import json
 import re
 import secrets
@@ -15,10 +16,13 @@ import time
 
 import changes
 from changes import inside, say, state, until
+from drill import TARGETS
 from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, HOME_GATEWAY, HOME_NET, ROUTERS
 
 NAME, UNIT = "lab-monitoring", "routemox-monitor"
 MOST_MB = 20  # the page's two programs take about 30
+LOOKS = 40  # seconds: the active router looks at what its firewall has noted every 30
+CARD, UNUSED = "rmx-static", 0xABCD_0000_0077
 # Runs on a device. Each request is [address, headers, body or None], each answer [code, headers, text]
 CLIENT = """
 import http.cookiejar, json, ssl, sys, urllib.error, urllib.request
@@ -147,6 +151,40 @@ def refusals(health, everything):
     time.sleep(3)
 
 
+def listed(key, mac):
+    code, _, text = read("/api/v1/devices", key)
+    return next((d for d in json.loads(text)["devices"] if d["mac"] == mac), {}) if code == 200 else {}
+
+
+def about(card):
+    """(MAC address, IPv6 addresses) of a card of the device at home"""
+    [found] = json.loads(inside(HOME, "ip", "-json", "address", "show", "dev", card))
+    six = [a["local"] for a in found["addr_info"] if a["family"] == "inet6" and a["scope"] == "global"]
+    return found["address"], set(six)
+
+
+def addresses(key):
+    """The IPv6 addresses of a device, one that it has not used yet, and a device without a lease. Returns what the
+    other router has to know after a handover: (MAC address, addresses, the other MAC address)"""
+    mac, there = about("eth0")
+    for address in there:
+        inside(HOME, "ping", "-c", "1", "-W", "1", "-I", address, TARGETS[6])
+    known = lambda: {a["address"] for a in listed(key, mac).get("ipv6", ())}  # noqa: E731
+    say(bool(there) and until(LOOKS, lambda: there <= known()), f"{len(there)} IPv6 addresses of a device are known")
+    block = ipaddress.ip_network(f"{next(a for a in there if not a.startswith('fd'))}/64", strict=False)
+    unused = str(block[UNUSED])
+    inside(HOME, "ip", "address", "add", f"{unused}/64", "dev", "eth0", "valid_lft", "600", "preferred_lft", "0")
+    say(until(LOOKS, lambda: unused in known()), "and a new one before the device uses it")
+    static = f"{HOME_NET}.250"
+    make = f"ip link add {CARD} link eth0 type macvlan mode bridge && ip address add {static}/24 dev {CARD}"
+    inside(HOME, "sh", "-c", f"{make} && ip link set {CARD} up && sleep 1 && ping -c 2 -I {CARD} {HOME_GATEWAY}")
+    other = about(CARD)[0]
+    found = until(LOOKS, lambda: listed(key, other).get("address") == static) and listed(key, other)
+    say(found and found["here"] and not found["lease"], "a device with a static address is there, without a lease")
+    inside(HOME, "ip", "address", "delete", f"{unused}/64", "dev", "eth0")
+    return mac, known(), other
+
+
 def main():
     here = who()
     say(here is not None, f"router {here} is active")
@@ -177,6 +215,8 @@ def main():
         if sys.argv[1:] == ["prometheus"]:
             with_prometheus(health)
 
+        mac, known, other = addresses(everything)
+        inside(ROUTERS[here], COMMAND, "share-seen")  # it does so by itself every 10 minutes
         said = inside(ROUTERS[here], COMMAND, "handover").split()[:1]
         say(until(15, lambda: who() == idle and read("/metrics", health)[0] == 200), f"a handover: {said}")
         text = read("/metrics", health)[2]
@@ -185,6 +225,11 @@ def main():
         counts = until(20, lambda: traffic(read("/metrics", health)[2], idle) is not None)
         say(counts, "it counts the traffic now, as a counter of its own")
         say(until(40, lambda: here_now(everything) >= {"home", "guest"}), "and knows the devices")
+
+        after = {a["address"] for a in listed(everything, mac).get("ipv6", ())}
+        say(
+            known <= after and listed(everything, other).get("here"), "and their addresses, and the one without a lease"
+        )
 
         known, gone = on_page(None, password, ("keys", {}), ("key-remove", {"name": "lab health"}))
         used = {k["name"]: k["used"] for k in known["ok"]}
@@ -195,6 +240,7 @@ def main():
         say(read("/metrics", everything)[0] == 200, "the other one still does")
     finally:
         put_back(here, password)
+        inside(HOME, "ip", "link", "delete", CARD)
     say(not any(state(r).get("failed", True) for r in ROUTERS), "both routers are well")
     return 1 if changes.failed else 0
 

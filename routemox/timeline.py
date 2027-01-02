@@ -21,7 +21,7 @@ import re
 import threading
 from pathlib import Path
 
-from routemox import accounts, attackers, blocked, codes, faults, monitor, release
+from routemox import accounts, attackers, blocked, codes, faults, monitor, release, seen
 from routemox.event_text import text
 from routemox.generate.services import ORDERLY
 from routemox.handover import ACTIVE, FRESH_SECONDS
@@ -210,6 +210,7 @@ class Timeline:
                 self.own |= {str(n.gateway_ipv6), *(str(n.router_ipv6(r)) for r in "ab")}
         self.up_since = self.down_since = None
         self.looked_at = self.saved_at = self.alive_at = 0
+        self.addresses, self.addresses_at = {}, 0  # what seen.py knows, and when the firewall was last asked
         self.packages_at, self.packages_again = None, 0
 
     def receive(self, events):
@@ -456,14 +457,20 @@ class Timeline:
             active = False  # not for long yet: the other router's last events may still be on their way
         if 0 <= now - self.looked_at < DEVICES_SECONDS[active]:
             return []
+        # Before the DHCP server is asked, which may not answer: the firewall forgets after a while. With a time of its
+        # own, because a DHCP server that does not answer is asked again every second.
+        if not 0 <= now - self.addresses_at < DEVICES_SECONDS[active]:
+            self.addresses_at, kept = now, seen.Seen(self.kept, self.running)
+            with contextlib.suppress(OSError):  # no room in memory: the last ones still count
+                self.addresses = kept.look(self.site, mine.get("prefixes") or {}, self.run, now)
         try:
             leases = self.leases()
         except (OSError, ValueError):
             return []  # it is restarting, or stopped: nobody has left because of that
         self.looked_at = now
         every = devices(self.site, leases, now)
-        seen = [d for d in every if d["until"] and d["until"] > now]
-        here = {d["mac"]: d for d in sorted(seen, key=lambda d: d["seen"])}  # of two with one MAC address, the last
+        leased = [d for d in every if d["until"] and d["until"] > now]
+        here = {d["mac"]: d for d in sorted(leased, key=lambda d: d["seen"])}  # of two with one MAC address, the last
         found = []
         for mac, d in here.items():
             about = {"name": tidy(d["reserved"] or d["name"])[:63], "address": d["address"], "network": d["network"]}
@@ -480,7 +487,7 @@ class Timeline:
                 found.append((k["last"], "device-gone", {"mac": mac, **about}))
         if active:
             self.note(now, found)  # before the next lines, which may fail
-        write(self.running / monitor.LISTED, json.dumps(self.listed(every, now)).encode())
+        write(self.running / monitor.LISTED, json.dumps(self.listed(every, self.addresses, now)).encode())
         if found or not 0 <= now - self.saved_at < SAVE_SECONDS:
             self.saved_at = now
             newest = sorted(self.known, key=lambda mac: self.known[mac]["last"])[-MOST_DEVICES:]
@@ -488,21 +495,33 @@ class Timeline:
             write(self.kept / "devices.json", json.dumps(self.known).encode())
         return []
 
-    def listed(self, found, now):
-        """For monitor.py: each MAC address once, where it was seen last, and those that were here before."""
+    def listed(self, found, addresses, now):
+        """For monitor.py: each MAC address once, where it was seen last, and those that were here before. addresses:
+        what seen.py knows. A device without a lease has a static address, or only IPv6."""
         rows = {}
         for d in sorted(found, key=lambda d: d["seen"] or 0):
             if d["mac"]:
                 name = tidy(d["reserved"] or d["name"])[:63]
                 here = bool(d["until"] and d["until"] > now)
                 place = {"address": d["address"], "network": d["network"]}
-                rows[d["mac"]] = {"mac": d["mac"], "name": name, **place, "here": here, "last_renewal": d["seen"]}
+                about = {"here": here, "lease": here, "last_renewal": d["seen"]}
+                rows[d["mac"]] = {"mac": d["mac"], "name": name, **place, **about}
         gone = sorted(self.known.items(), key=lambda one: one[1]["last"], reverse=True)[:MOST_LISTED]
         for mac, k in gone:
             before = {"mac": mac, "name": k["name"] or "", "address": k["address"], "network": k["network"]}
-            rows.setdefault(mac, {**before, "here": False, "last_renewal": None})
+            rows.setdefault(mac, {**before, "here": False, "lease": False, "last_renewal": None})
             if not rows[mac]["last_renewal"]:  # a reservation, or a device that is gone
                 rows[mac]["last_renewal"] = k["last"]
+        for mac, networks in addresses.items():
+            nothing = {"name": "", "address": None, "here": False, "lease": False, "last_renewal": None}
+            last = seen.latest(networks)
+            row = rows.setdefault(mac, {"mac": mac, **nothing, "network": last[1]})
+            place = None if row["lease"] else seen.here(self.site, networks, now, row["last_renewal"])
+            if place:
+                old = row["address"] if row["network"] == place["network"] else None
+                row |= {"here": True, "network": place["network"], "address": place["address"] or old}
+        for mac, row in rows.items():
+            row["ipv6"] = seen.ipv6(addresses.get(mac))
         return {"at": int(now), "devices": sorted(rows.values(), key=lambda d: d["mac"])}
 
     def attackers(self, now, mine):

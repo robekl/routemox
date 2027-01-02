@@ -22,6 +22,7 @@ from routemox import (
     ondemand,
     public_keys,
     release,
+    seen,
     settings,
     timeline,
 )
@@ -43,6 +44,8 @@ NUMBERS = {
     "rsa_bits": public_keys.RSA_BITS[0],
     "alerts_an_hour": alerts.MOST_PER_HOUR,
     "most_keys": keys.MOST,
+    "seen_days": seen.KEEP_SECONDS / 86400,
+    "seen_most": seen.MOST_ADDRESSES,
     "logs_fault": live.LOGS_FAULT_SECONDS / 60,
     "logs_wait": logs.WAITS[-1],
     "mapped_hours": settings.DEFAULTS["port_mapping.lifetime_seconds"][1] / 3600,

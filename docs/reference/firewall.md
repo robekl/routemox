@@ -46,6 +46,9 @@ queries to servers on the internet go to the router instead.
   its gateway address in the first network, because the name `routemox.home.arpa` leads there.
 - **Not filtered:** connections that the router itself opens, for example to the DNS service or for updates.
 
+**Which addresses devices use** is noted by the firewall too, in sets of their own for each network (`seen4_…` and `seen6_…`): the MAC address and the IP address of whoever begins a connection or asks whether
+an IPv6 address is free. They decide nothing. The list of devices is made from them, see [Monitoring](monitoring.md#the-json).
+
 ## IPv6
 
 IPv6 is on after the installation. It works alongside IPv4 and fails over together with it.

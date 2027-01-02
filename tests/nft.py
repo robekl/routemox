@@ -26,6 +26,7 @@ class Packet:
     sets: tuple = ()  # the addresses that are in every set right now, or ("name", address) for one set
     noted: list = field(default_factory=list)  # the sets that this packet was added to
     locals: tuple = ()  # the addresses of the router
+    target: str = ""  # the address that neighbor discovery asks about
     payload: bytes = b""  # what follows the UDP header
     own: bool = True  # is `dst` an address of the card it came in on?
 
@@ -166,6 +167,9 @@ def verdict(rule, p):
             # only one: nft wants the protocol again before each (measured, "udp sport 1 dport 2" is an error)
             if t and t[0] in ("dport", "sport"):
                 ok &= _port(p.dport if t.pop(0) == "dport" else p.sport, t.pop(0))
+        elif word == "icmpv6" and t[0] == "taddr":
+            ok &= p.target != "" and _address(p.target, t[1])
+            del t[:2]
         elif word in ("icmp", "icmpv6"):
             assert t.pop(0) == "type"
             wanted = t.pop(0)
@@ -173,7 +177,8 @@ def verdict(rule, p):
         elif word == "ct":
             what = t.pop(0)
             if what == "state":
-                ok &= p.state in t.pop(0).split(",")
+                wanted = t.pop(0)
+                ok &= p.state in (wanted if isinstance(wanted, list) else wanted.split(","))
             else:
                 assert (what, t.pop(0)) == ("status", "dnat")
                 ok &= p.dnat

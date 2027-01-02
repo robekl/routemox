@@ -32,6 +32,7 @@ from routemox import (
     ondemand,
     public_keys,
     public_name,
+    seen,
     settings,
     stale,
     tailscale,
@@ -411,8 +412,8 @@ class Control:
         return {"fine": kept.get("fine", []), "coarse": kept.get("coarse", [])}
 
     def devices(self, given, asker):
-        """Every device with an address from the DHCP server, every reservation, and every blocked device. Then those
-        that were here before, with `gone`."""
+        """Every device with an address from the DHCP server, every reservation, and every blocked device. Those that
+        have no lease and yet use the network are `unleased`. Then those that were here before, with `gone`."""
         site = self.changes.site()
         try:
             answer = health.kea("lease4-get-all")
@@ -431,14 +432,27 @@ class Control:
         kept = read_json(self.changes.kept / "devices.json", {})
         before = {mac: k for mac, k in kept.items() if mac not in known and isinstance(k, dict)}
         newest = sorted(before, key=lambda mac: before[mac].get("last") or 0, reverse=True)[: timeline.MOST_LISTED]
+        nothing = {"client_id": "", "until": None, "reserved": None, "wanted": None, "note": "", "dns": None}
         for mac in dict.fromkeys([*(mac for mac in blocks if mac not in known), *newest]):
             about = before.get(mac, {})
             place = {part: about.get(part) or None for part in ("address", "network")}
-            nothing = {"client_id": "", "until": None, "reserved": None, "wanted": None, "note": "", "dns": None}
             found.append(
                 {"mac": mac, "name": about.get("name") or "", "seen": about.get("last"), "gone": True} | place | nothing
             )
+        addresses = seen.Seen(self.changes.kept, self.running).read()
+        rows = {d["mac"]: d for d in found}
+        for mac, networks in addresses.items():
+            about = rows.get(mac) or {}
+            renewed = (kept.get(mac) or {}).get("last") or about.get("seen")
+            place = None if about.get("until") else seen.here(site, networks, now, renewed)
+            if place:
+                d = rows.setdefault(mac, {"mac": mac, "name": "", "address": None, **nothing})
+                found += [] if d in found else [d]
+                old = d["address"] if d.get("network") == place["network"] else None
+                d |= {**place, "address": place["address"] or old, "unleased": True}
+                d.pop("gone", None)
         for d in found:
+            d["ipv6"] = seen.ipv6(addresses.get(d["mac"]))
             entry = blocks.get(d["mac"])
             d["blocked"] = entry and {"until": entry["until"], "by": entry["by"]}
         return found

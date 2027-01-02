@@ -32,8 +32,8 @@ routemox watch              run all the time (a service does this)
 routemox changed ... STATE  keepalived calls this when the router becomes active or idle
 routemox new-list           get the newest DNS blacklist now
 routemox new-attackers      get the newest lists of known attackers now
-routemox lapse, catch-up, answer, safe-to-update, tailscale, load-blocked, share-blocked, send-backup,
-         send-name, wireguard, renew-certificate, acme-hook   used by the program itself"""
+routemox lapse, catch-up, answer, safe-to-update, tailscale, load-blocked, share-blocked, share-seen,
+         send-backup, send-name, wireguard, renew-certificate, acme-hook   used by the program itself"""
 
 import argparse
 import collections
@@ -62,6 +62,7 @@ from routemox import (
     offsite,
     ondemand,
     public_name,
+    seen,
     settings,
     setup,
     tailscale,
@@ -99,6 +100,7 @@ COMMANDS = (
         "allow",
         "load-blocked",
         "share-blocked",
+        "share-seen",
         "send-backup",
         "send-name",
         "wireguard",
@@ -233,6 +235,9 @@ def change_settings(args):
         print(people.give_password(args.name, role))
     elif args.command in ("block", "allow", "load-blocked", "share-blocked"):
         return block(args, blocked.Blocked(changes))
+    elif args.command == "share-seen":
+        here = seen.Seen(changes.kept, changes.running)
+        return 0 if here.tell(changes.partner, changes.clock()) else 1
     elif args.command == "send-backup":
         state = offsite.Offsite(changes).send() if changes.site().backup else {}
         print(f"FAILED {state['problem']}: {state['said']}" if state.get("problem") else "OK")

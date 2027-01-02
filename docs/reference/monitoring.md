@@ -10,7 +10,7 @@ Programs can only read: nothing can be changed this way.
 |---|---|---|
 | `/metrics` | Prometheus text format 0.0.4 | Health of both routers, traffic, CAKE's tins, number of devices |
 | `/api/v1/status` | JSON | Health of both routers, traffic |
-| `/api/v1/devices` | JSON | Every device with its name, IP address, MAC address and network, and whether it is here |
+| `/api/v1/devices` | JSON | Every device with its name, IPv4 and IPv6 addresses, MAC address and network, and whether it is here |
 
 Ask at the gateway address of a network that may open the web page, for example `https://10.10.10.1/metrics`, or at any name that leads there.
 The active router then answers, also after a failover, and tells about both routers. Each router answers at its own address too, for which the
@@ -142,7 +142,7 @@ In `secrets.yaml`, the line is `routemox_key: "Bearer routemox_…"`, with the w
   would seem to have left.
 - **`verify_ssl: false`** is for the built-in certificate. Somebody in the same network who poses as the router could then read the key. With a certificate from
   Let's Encrypt, leave the line out and use the name in the certificate.
-- **A device counts as here until its DHCP lease ends.** So a phone that leaves is noticed up to one lease time later. A shorter
+- **A device with a DHCP lease counts as here until the lease ends.** So a phone that leaves is noticed up to one lease time later. A shorter
   lease time for its network makes that quicker.
 - **Phones may change their MAC address.** Turn that off on the phone for your own Wi-Fi, or make a reservation for the address that it uses there.
 
@@ -169,10 +169,17 @@ Later versions may add fields. They do not remove or rename any at these address
 | `mac` | MAC address |
 | `name` | Name of its reservation, or the one that it sent to the DHCP server. Can be empty |
 | `address`, `network` | IP address and network, or the last ones known |
-| `here` | Whether its DHCP lease is valid |
-| `last_renewal` | When it last asked for its address |
+| `here` | Whether its DHCP lease is valid. Without one: whether it began a connection within the last lease time of its network, and not only while it still had a lease |
+| `lease` | Whether it has a valid DHCP lease. A device without one that is `here` has a static address, or only IPv6 |
+| `last_renewal` | When it last asked for its address. `null` if it never did |
+| `ipv6` | The IPv6 addresses that it used in the last <!-- seen_days -->2 days, the newest first, as a list of `address`, `network` and `last_seen`. At most <!-- seen_most -->20 in each network |
 
 Times are in seconds since 1970, UTC. What is not known is `null`.
+
+**Where the IPv6 addresses come from:** devices choose them by themselves, and most change one of them every day (RFC 8981). The firewall notes the address and the MAC address of
+each new connection to the router or through it, and of each question whether a new address is free (RFC 4862, section 5.4.2). So a new address is usually known before
+its first use. A device with a static address that keeps one connection open for hours and begins no other one seems to have left. What devices send to each other within one network does not pass the router, and the router does not learn from it. A device can claim any address of its
+network, and any MAC address, so the list helps to find a device, and proves nothing. What is claimed in one network changes nothing in the address lists of the others. For a device without a lease, the network where its MAC address was seen last counts as its place. The list keeps addresses that a device no longer uses, to find out later who had one.
 
 ### How it is built
 

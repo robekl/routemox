@@ -27,6 +27,7 @@ from routemox import (
     offsite,
     public_keys,
     public_name,
+    seen,
     settings,
     setup,
     tailscale,
@@ -815,6 +816,8 @@ class Changes:
             offsite.Offsite(self).hear(given)
         elif verb == "blocked":
             return {"devices": Blocked(self).hear(given.get("devices"))}
+        elif verb == "seen":
+            return {"devices": seen.Seen(self.kept, self.running).hear(given.get("devices"), self.clock())}
         elif verb == "keys-used":
             return {"used": self.keys_used()}
         elif verb == "tailscale":

@@ -986,6 +986,21 @@ test("devices that are not here are shown when asked for, and blocked ones alway
   assert.equal(rows(), 2);
 });
 
+test("the IPv6 addresses of a device are shown and found", async (t) => {
+  const known = { ...DEVICE, ipv6: [{ address: "2001:db8::61", last_seen: 2 }, { address: "fd00::61", last_seen: 1 }] };
+  const bare = { ...DEVICE, mac: "02:00:00:00:00:65", address: null, ipv6: [], unleased: true };
+  const { root, box, rows } = await deviceList(t, [known, bare]);
+  assert.deepEqual(root.querySelectorAll("[data-ipv6]").map((n) => n.dataset.ipv6), [known.mac]);
+  click(root.querySelector("[data-ipv6]"));
+  assert.equal(box().querySelectorAll("[data-six]").length, 2);
+  box().close();
+  assert.deepEqual(root.querySelectorAll("[data-unleased]").map((n) => n.dataset.unleased), [bare.mac]);
+  assert.deepEqual(root.querySelectorAll("[data-reserve]").map((n) => n.dataset.reserve), [known.mac]); // the DHCP server never gave the other one an address
+  assert.equal(rows(), 2);
+  enter(root.querySelectorAll("input").find((i) => i.type === "search"), "fd00::61");
+  assert.equal(rows(), 1);
+});
+
 test("what did not work at once is said, although the device is blocked", async (t) => {
   for (const [answer, lines] of [[ACCEPTED, 0], [{ ...ACCEPTED, told: null }, 0], [{ ...ACCEPTED, told: false }, 1], [{ ...ACCEPTED, saved: false }, 1], [{ works: false, saved: false, told: false }, 3]]) {
     const { root, box } = await deviceList(t, [DEVICE]);

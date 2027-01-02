@@ -11,6 +11,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
@@ -122,7 +123,7 @@ class Router:
 
     def __init__(self, router, site, folder):
         self.router, self.site, self.folder = router, site, folder
-        self.leases, self.now, self.reached = [], NOW, []
+        self.leases, self.now, self.reached, self.used, self.asked = [], NOW, [], [], []
         self.boot()
 
     def boot(self):
@@ -135,8 +136,14 @@ class Router:
         self.timeline = Timeline(self.router, self.site, self.folder / "run", self.folder / "kept", self.ask, self.run)
 
     def run(self, *command, **_):
-        """nft, asked for the devices that tried to reach attackers: [(MAC address, address, when)]"""
+        """nft, asked for what its sets have. First for the devices that tried to reach attackers: [(MAC address,
+        address, when)]"""
         assert command[:5] == ("nft", "--json", "list", "set", "inet")
+        self.asked.append(command[-1])
+        if command[-1].startswith("seen"):  # what seen.py asks for: [(the end of the set's name, MAC, address, when)]
+            used = [s for s in self.used if command[-1] == f"seen{6 if ':' in s[2] else 4}_{s[0]}"]
+            elem = [{"elem": {"val": {"concat": s[1:3]}, "expires": 900 - int(self.now - s[3])}} for s in used]
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"nftables": [{"set": {"elem": elem}}]}))
         name, found = command[-1], [r for r in self.reached if self.now - r[2] < 86400]
         if name == "suspects":
             last = {mac: max(at for m, _, at in found if m == mac) for mac, *_ in found}
@@ -381,12 +388,55 @@ def test_not_every_device_that_was_ever_here_is_on_that_list(a, monkeypatch):
     assert len([mac for mac in listed(a) if mac.startswith("02:00:00:00:01")]) == 2
 
 
+def test_monitoring_systems_get_the_ipv6_addresses_and_devices_without_a_lease(a):
+    other, home = "02:00:00:00:00:77", a.site.networks["home"]
+    a.leases = [lease()]
+    a.used = [["untagged", MAC, "2001:db8::5", NOW + 9], ["untagged", MAC, "2001:db8::6", NOW + 12]]
+    a.used += [["untagged", other, "2001:db8::7", NOW + 10], ["untagged", other, "10.10.10.77", NOW + 11]]
+    a.seconds(40, {}, prefixes={"home": {"2001:db8::/64": None}})
+    phone, tv = listed(a)[MAC], listed(a)[other]
+    assert [d["address"] for d in phone["ipv6"]] == ["2001:db8::6", "2001:db8::5"]
+    assert (phone["lease"], phone["here"], phone["address"]) == (True, True, "10.10.10.20")
+    assert (tv["lease"], tv["here"], tv["address"], tv["network"]) == (False, True, "10.10.10.77", "home")
+    assert tv["last_renewal"] is None and device_events(a) == [("device-new", MAC)]
+    a.used, a.leases = [["untagged", MAC, "2001:db8::6", NOW + 30]], []  # the phone has left
+    a.seconds(40, {})
+    assert not listed(a)[MAC]["here"] and listed(a)[other]["here"]
+    a.used = []
+    a.now += home.lease_minutes * 60
+    a.seconds(40, {})
+    assert not listed(a)[other]["here"] and listed(a)[other]["ipv6"]  # who had that address can still be found out
+
+
 def test_while_dhcp_does_not_answer_nobody_has_left(a):
     a.leases = [lease()]
     a.seconds(40, {})
-    a.leases = None
+    a.leases, a.asked = None, []
     a.seconds(60, {})
     assert listed(a)[MAC]["here"]
+    sets = [name for name in a.asked if name.startswith("seen")]
+    assert sets and max(map(sets.count, sets)) <= 60 / timeline.DEVICES_SECONDS[True] + 1  # not every second
+
+
+def test_a_full_memory_does_not_stop_the_events_of_devices(a, monkeypatch):
+    a.leases = [lease()]
+    monkeypatch.setattr(timeline.seen, "write", mock.Mock(side_effect=OSError))
+    a.seconds(40, {})
+    assert device_events(a) == [("device-new", MAC)]
+
+
+def test_an_old_address_is_not_shown_in_another_network(a):
+    a.leases = [lease()]
+    a.seconds(40, {})
+    hours = a.site.networks["home"].lease_minutes * 120
+    a.leases, a.now = [], a.now + hours
+    a.used = [["20", MAC, "fd12:3456:789a:14::5", a.now]]
+    a.seconds(40, {})
+    assert listed(a)[MAC]["network"] == "devices"
+    assert listed(a)[MAC]["here"] and listed(a)[MAC]["address"] is None
+    a.used = [["untagged", MAC, "fd12:3456:789a:a::5", a.now]]  # back at home, where it is still known
+    a.seconds(40, {})
+    assert (listed(a)[MAC]["network"], listed(a)[MAC]["address"]) == ("home", "10.10.10.20")
 
 
 def test_reservations_are_on_the_list_of_monitoring_systems(a):

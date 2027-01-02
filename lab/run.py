@@ -38,6 +38,7 @@ TESTS = {
     "tunnel": None,
     "copies": None,
     "forced": None,
+    "gateway": None,
     "inward": None,
     "attackers": None,
     "pausing": None,

@@ -74,6 +74,8 @@ Proxmox host and needs only the Python that every Proxmox host has. It:
 - **Quorum:** without a majority of the votes in its Proxmox cluster, a host starts no container and changes none. The script would turn a
   router off and not get it on again, so it stops before it begins. In a cluster of two hosts, that is so as soon as one is gone.
   `pvecm expected 1` on the host that is left allows it again.
+- **Proxmox's firewall:** `connect`, `update` and `back` point out a router's network card that has `firewall=1`. They go on, because this does nothing
+  unless the firewall is also on for the datacenter and for the container.
 - **One at a time:** a second `./install` for the same host stops at once and says where the first one runs. If the host that runs the script
   crashes, the other host lets go after a minute. After Ctrl+C, a step that turns a router off and on again still runs to its end.
 

@@ -1260,6 +1260,31 @@ def test_a_damaged_copy_of_routemox_stops_before_anything_else(monkeypatch):
     assert installer.main(["update"]) == 1
 
 
+def test_a_card_that_proxmox_filters_is_pointed_out_and_stops_nothing():
+    facts = installed()
+    assert plan.filtered(facts) == []
+    for guest in facts["one"]["guests"]:
+        guest["cards"] = {name: f"{text},firewall=1" for name, text in guest["cards"].items()}
+    (told,) = plan.filtered(facts)  # not about other guests
+    assert (told.where, told.detail, told.stops) == ("routemox-a", "wan, inside", False)
+    assert plan.filtered(facts, [101]) == []
+    off = {"net0": "name=wan,bridge=vmbr1,firewall=0"}
+    facts["one"]["guests"][0]["cards"] |= {**off, "net1": "name=inside,bridge=vmbr0"}
+    assert plan.filtered(facts) == []
+
+
+@pytest.mark.parametrize("command", ["connect", "update", "back"])
+def test_connect_update_and_back_say_it(monkeypatch, command):
+    facts = installed(link_down=False)
+    facts["one"]["guests"][0]["cards"]["net1"] += ",firewall=1"
+    told = []
+    monkeypatch.setattr(installer, "Hosts", lambda **_: FakeHosts(**facts))
+    monkeypatch.setattr(installer.update, "look", looks({100: "a"}))
+    monkeypatch.setattr(installer, "tell", told.append)
+    installer.main([command, "--dry-run"])
+    assert "proxmox-firewall" in {p.code for p in told}
+
+
 @pytest.mark.parametrize("command", ["connect", "disconnect"])
 def test_a_damaged_copy_can_still_go_back_to_the_old_router(monkeypatch, command):
     def damaged():

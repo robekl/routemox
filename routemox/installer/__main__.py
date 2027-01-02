@@ -126,6 +126,8 @@ WORDS = {  # what each problem means
     "failing": "it has a problem now: {}",
     "not-one-active": "exactly one router must be active, and that is not so right now",
     "no-internet": "it has no internet access now, so nobody can tell whether the new version has it",
+    "proxmox-firewall": "Proxmox's own firewall is on for these network cards: {}. If it is also on for the datacenter "
+    "and the container, it blocks the router. Turn it off: in Proxmox, open the container, Network, the card, Firewall",
     "also-on-internet": "{} uses the same internet connection. If it is your old router, turn it off first",
 }
 
@@ -459,6 +461,7 @@ def switch(args, hosts, questions, connected):
         found = plan.routers(hosts.facts, args.container)
         if stop_for(plan.unfinished(g for _, g in found)):
             return 1
+        stop_for(plan.filtered(hosts.facts, args.container))
         looked = [update.look(hosts, host, g) for host, g in found]
         letters = {r.container: r.router for r in looked}
         if stop_for(update.half_pair(looked) or plan.before_connecting(hosts.facts, letters, args.container)):
@@ -523,6 +526,7 @@ def look(args, hosts):
     there = plan.routers(hosts.facts, args.container)
     if stop_for(plan.without_quorum(hosts.facts) or plan.unfinished(g for _, g in there)):
         return None
+    stop_for(plan.filtered(hosts.facts, args.container))
     with ThreadPoolExecutor() as pool:
         found = list(pool.map(lambda r: update.look(hosts, *r), there))
     if not found:

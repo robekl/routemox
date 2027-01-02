@@ -658,6 +658,17 @@ def routers(facts, only=()):
     return found
 
 
+def filtered(facts, only=()):
+    """Routers with a network card that Proxmox's own firewall filters, once it is on for the datacenter and for the
+    container. It would drop packets from the gateway's virtual MAC address, IPv6 announcements, and everything that
+    it does not know (Proxmox VE Administration Guide, "Firewall": `macfilter`, `radv`, `policy_in`)."""
+    return [
+        Problem(g["name"], "proxmox-firewall", ", ".join(on), stops=False)
+        for _, g in routers(facts, only)
+        if (on := [c.get("name", "") for c in map(card, g["cards"].values()) if c.get("firewall") == "1"])
+    ]
+
+
 def others(answers, facts):
     """Routemox's containers that these answers do not mention: [(host, guest)]"""
     known = {(p.host, p.container) for p in answers.places if p.router in answers.existing}

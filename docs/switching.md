@@ -13,7 +13,7 @@ go back to it afterward.
 | Internet access that needs a user name and a password (PPPoE) | PPPoE will be supported in a future version. Until then, Routemox works behind a box that signs in by itself, see "Behind another router" |
 | A provider that names a VLAN ID for the internet connection | Make the WAN bridge VLAN-aware, and enter that ID when the script asks for the VLAN ID of the WAN |
 | A router of your own that is also your Wi-Fi or your switch | Keep it for that, see "Keep the old router for Wi-Fi" |
-| A mesh Wi-Fi system that is also your router | Set it to access point mode, often called bridge mode there, see "Keep the old router for Wi-Fi" |
+| A mesh Wi-Fi system that is also your router | Set it to access point mode, often called bridge mode there, see "Keep the old router for Wi-Fi". Several Google Nest Wifi or Google Wifi devices together do not have that mode, see ["Before you choose access point mode"](#before-you-choose-access-point-mode) |
 | A provider's box that also does your telephone or TV | Ask the provider what works in bridge mode. If in doubt, leave it a router, see "Behind another router" |
 | A router in a virtual machine on this Proxmox host | See "The old router is a virtual machine" |
 | Only one network port in the Proxmox host | You need a managed switch, see "What you need" in the [install guide](install.md#what-you-need) |
@@ -128,7 +128,20 @@ Another size can give you another range at once.
 
 ## Keep the old router for Wi-Fi
 
-Routemox replaces only the router. The old one can stay as access point and switch. When you change over:
+Routemox replaces only the router. The old one can stay as access point and switch.
+
+### Before you choose access point mode
+
+- **The separate guest Wi-Fi may be gone.** In this mode, many of [Netgear's routers](https://kb.netgear.com/26765) (January 2027), for example, have no guest network, and other makers' devices may put guests into the same network as
+  everybody else. Look up what the maker says. For guests in a network of their own, you need an access point that can put each Wi-Fi name into a VLAN.
+- **Google Nest Wifi and Google Wifi,** two popular systems that are easy to set up, have this mode only with a single device: "If you want to create a mesh network with multiple
+  devices, your router or primary Wifi point cannot be in bridge mode" ([Google](https://support.google.com/googlehome/answer/6240987), January 2027). With several, use only one of them, get other access
+  points, or leave them a router behind Routemox. Their devices then share one address, so Routemox sees them as a single device, and port forwards need an entry on both.
+- **Other functions of the old router** may end too. Netgear's list names parental controls, the VPN and its protection against attacks, among others.
+
+### Change over
+
+When you change over:
 
 1. **Unplug the modem from it.**
 2. **Give it another address** in the same network that no other device has, outside the DHCP range and not `.1`, `.2` or `.3`, such as `192.168.1.4`.

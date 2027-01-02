@@ -3,10 +3,11 @@
 Everything not allowed is dropped. The same list decides IPv4 and IPv6.
 """
 
+import re
 from dataclasses import dataclass
 from socket import AF_INET, AF_INET6
 
-from routemox import mdns
+from routemox import firewall_log, mdns
 from routemox.generate import tailscale, wireguard
 from routemox.generate.common import (
     CONNECTION_COPY_PORT,
@@ -63,6 +64,15 @@ LOW_HALF = "::ffff:ffff:ffff:ffff"  # the part of an IPv6 address a device keeps
 
 
 COUNTERS = ("dropped_to_router", "dropped_passing", "wrong_source", "from_attackers", "to_attackers")
+# For the firewall log. Each device, and each address on the internet, has a limit of its own. So has each side, or a
+# flood from the internet would hide what devices at home try.
+LOG_COUNTERS = {side: f"blocked_{side}" for side in firewall_log.SIDES}
+LOG_LIMITS = {side: f"log_{side}_all" for side in firewall_log.SIDES}
+LOG_EACH, LOG_ALL = "6/minute burst 10 packets", "10/second burst 50 packets"
+LOG_FILE = "/etc/routemox/firewall-log.nft"
+LOG_SETS = {"log_devices": "ether_addr", "log_senders4": "ipv4_addr", "log_senders6": "ipv6_addr"}
+MOST_LOGGED, LOG_SECONDS = 4096, 120
+SAME_HOME = "ffff:ffff:ffff:ffff::"  # one attacker has at least a /64 (RFC 6177)
 
 
 @dataclass(frozen=True)
@@ -126,8 +136,13 @@ def to_router(settings):
 def files(settings, router):
     # Debian's nftables.service loads this file before any card is up. Its own example rules are replaced.
     boot = "#!/usr/sbin/nft -f\n" + HEADER + lines('include "/etc/routemox/firewall.nft"')
+    log = [
+        "# the firewall log; without the kernel's module for it, everything else works",
+        f"ExecStartPost=-/usr/sbin/nft --file {LOG_FILE}",
+    ]
     return {
         "/etc/routemox/firewall.nft": table(settings, router),
+        **({LOG_FILE: _log_statements()} if settings.firewall_log else {}),
         "/etc/nftables.conf": boot,
         # Debian's service empties the firewall when it stops, and an update stops and starts it
         "/etc/systemd/system/nftables.service.d/routemox.conf": HEADER
@@ -138,6 +153,7 @@ def files(settings, router):
             "ExecStartPost=-/usr/sbin/nft --file /var/lib/routemox/attackers.nft",
             "# devices that may not use the internet: how long still is worked out now",
             f"ExecStartPost=-{COMMAND} load-blocked",
+            *(log if settings.firewall_log else ()),
         ),
     }
 
@@ -202,16 +218,77 @@ def _allowed(settings, version, side):
     return f"{side} != {braces(nets)} " if nets else ""
 
 
+def _noted(settings, reason, rules):
+    """With the firewall log on, each of these rules that blocks something has another one before it, for the log."""
+    if not settings.firewall_log:
+        return list(rules)
+    result = []
+    for rule in rules:
+        if found := re.search(r"(counter name \w+ )?(drop|reject\b.*)$", rule):
+            result.append(f"{rule[: found.start()]}jump {_log_chain(reason)}")
+        result.append(rule)
+    return result
+
+
+def _log_chain(reason):
+    return f"log_{reason.replace('-', '_')}"
+
+
+def _log(settings):
+    """{chain: its rules}, one for each reason: a log statement has a fixed text. They only look, and the packet goes
+    on to the rule that blocks it. The log statement itself comes from `_log_statements`.
+
+    A rule with a set must only leave packets out: when the set is full, the rest of that rule does not count, and the
+    limit for all is left."""
+    if not settings.firewall_log:
+        return {}
+    wan, home = f'iifname "{WAN}"', f'iifname != "{WAN}"'
+    inside, internet = (LOG_COUNTERS[side] for side in firewall_log.SIDES)
+    limits = {side: f'limit name "{name}" return' for side, name in LOG_LIMITS.items()}
+    devices, four, six = LOG_SETS
+    each = f"limit rate over {LOG_EACH} }} return"
+    from_internet = [
+        f"{wan} update @{four} {{ ip saddr {each}",
+        f"{wan} update @{six} {{ ip6 saddr & {SAME_HOME} {each}",
+        f"{wan} {limits[firewall_log.INTERNET]}",
+    ]
+    tunnel = f"iifname {quoted(settings.vpn.interfaces)}" if settings.vpn else ""
+    from_tunnel = [f"{tunnel} update @{four} {{ ip saddr {each}", f"{tunnel} update @{six} {{ ip6 saddr {each}"]
+    rules = [
+        "fib daddr type { broadcast, multicast } return",  # devices send that all the time, and nobody misses it
+        f"{home} counter name {inside}",
+        f"{wan} counter name {internet}",
+        f"{home} update @{devices} {{ ether saddr {each}",
+        *(from_tunnel if settings.vpn else ()),  # a device in the tunnel has no MAC address
+        f"{home} {limits[firewall_log.INSIDE]}",
+        *(from_internet if settings.firewall_log.internet else [f"{wan} return"]),
+    ]
+    return {_log_chain(reason): rules for reason in firewall_log.REASONS}
+
+
+def _log_statements():
+    """Apart from the table: nft loads a file completely or not at all. On a host without the module
+    `nfnetlink_log`, the kernel refuses these, and the firewall has to be there all the same."""
+    about = f"group {firewall_log.GROUP} snaplen {firewall_log.BYTES}"
+    return HEADER + lines(
+        *(
+            f'add rule inet routemox {_log_chain(reason)} log prefix "{reason}" {about}'
+            for reason in firewall_log.REASONS
+        )
+    )
+
+
 def _attackers(settings):
     """New connections from known attackers. Answers from them to a connection from inside are let through, and so is
     neighbor discovery, which conntrack does not follow: the provider itself could be on a list."""
     if not settings.attackers.on:
         return []
-    return [
+    rules = [
         f'iifname "{WAN}" ct state new {ip} saddr @attackers{version} {_allowed(settings, version, f"{ip} saddr")}'
         "counter name from_attackers drop"
         for version, ip in ((4, "ip"), (6, "ip6"))
     ]
+    return _noted(settings, "from-attacker", rules)
 
 
 def _forbidden(settings):
@@ -227,7 +304,7 @@ def _forbidden(settings):
             f"{base}update @{REACHED[version]} {{ ether saddr . {ip} daddr counter }}",
             f"{base}counter name to_attackers reject with icmpx admin-prohibited",
         ]
-    return result
+    return _noted(settings, "to-attacker", result)
 
 
 def _private_places(settings):
@@ -238,7 +315,7 @@ def _private_places(settings):
         if n.internet and not n.web_page:
             base, no = f'iifname {quoted(n.interfaces)} oifname "{WAN}" ', "reject with icmpx admin-prohibited"
             result += [f"{base}ip daddr {braces(PRIVATE)} {no}", f"{base}ip6 daddr {LOCAL_IPV6} {no}"]
-    return result
+    return _noted(settings, "private-address", result)
 
 
 def _too_long(settings):
@@ -248,7 +325,8 @@ def _too_long(settings):
     if not settings.port_mapping.enabled:
         return []
     longest = settings.port_mapping.seconds[1]
-    return [f"udp dport {PORT_MAPPING_PORT} @th,64,8 0 @th,128,32 > {longest} drop"]
+    rule = f"udp dport {PORT_MAPPING_PORT} @th,64,8 0 @th,128,32 > {longest} drop"
+    return _noted(settings, "mapping-too-long", [rule])
 
 
 def _blocked(settings):
@@ -272,8 +350,11 @@ def _blocked(settings):
     ways = (("ip", four), ("ip6", six))
     return [
         *rules,
-        f"{device} meta l4proto tcp reject with tcp reset",
-        f"{device} reject with icmpx admin-prohibited",
+        *_noted(
+            settings,
+            "blocked-device",
+            (f"{device} meta l4proto tcp reject with tcp reset", f"{device} reject with icmpx admin-prohibited"),
+        ),
         *(f"{out} {ip} saddr @{name} delete @{name} {{ {ip} saddr }}" for ip, name in ways),
         *(f"{back} {ip} daddr @{name} drop" for ip, name in ways),
     ]
@@ -329,7 +410,7 @@ def _private(settings):
     if not settings.wan.drop_private_sources:
         return []
     base, gone = f'iifname "{WAN}" ', "counter name wrong_source drop"
-    return [
+    rules = [
         f"{base}ip saddr {braces(IMPOSSIBLE)} {gone}",
         f"{base}ip saddr {braces(PRIVATE)} ip daddr != {braces(PRIVATE)} {gone}",
         # a neighbor could send it to another private address, which a port forward would accept as well
@@ -339,6 +420,7 @@ def _private(settings):
         # does not follow, and DHCPv6.
         f"{base}ip6 saddr fc00::/7 ip6 daddr != {braces(('fc00::/7', 'fe80::/10', 'ff00::/8'))} {gone}",
     ]
+    return _noted(settings, "wrong-source", rules)
 
 
 def _intercepted(settings, n):
@@ -447,6 +529,8 @@ def table(settings, router):
     inside = [i for n in settings.networks.values() for i in n.interfaces]
     everywhere, vpn = [i for n in settings.places.values() for i in n.interfaces], _vpn(settings)
     peer = settings.sync_address(other(router))
+    from_home = [f'iifname "{WAN}" ip saddr {braces((settings.inside, settings.sync))} drop']  # and comes from outside
+    from_home = _noted(settings, "wrong-source", from_home)
     chain_in = [
         "type filter hook input priority filter; policy drop;",
         'iif "lo" accept',
@@ -458,7 +542,7 @@ def table(settings, router):
         "mld2-listener-report } accept",
         "ct state established,related accept",
         "ct state invalid drop",
-        f'iifname "{WAN}" ip saddr {braces((settings.inside, settings.sync))} drop',
+        *from_home,
     ]
     if settings.wan.address is None:
         chain_in.append(f'iifname "{WAN}" udp sport 67 udp dport 68 accept')
@@ -507,22 +591,24 @@ def table(settings, router):
                 f"iifname {quoted(n.interfaces)} ip saddr {n.router(other(router))} ip daddr {n.gateway} "
                 f"tcp dport {braces(p for p in tailscale.PORTS if p != tailscale.SSH_PORT or settings.ssh_keys)} accept"
             )
-    chain_in.append("counter name dropped_to_router drop")
+    chain_in += _noted(settings, "no-rule", ["counter name dropped_to_router drop"])
     forward = [
         "type filter hook forward priority filter; policy drop;",
         *_blocked(settings),
         *vpn[1],
         "ct state established,related accept",
         "ct state invalid drop",
-        f'iifname "{WAN}" ip saddr {braces((settings.inside, settings.sync))} drop',
+        *from_home,
     ]
+    wrong = []
     for n in settings.places.values():
         # a device cannot use an address from another network to get past the rules below
         cards = quoted(n.interfaces)
-        forward.append(f"iifname {cards} ip saddr != {n.subnet} counter name wrong_source drop")
-        forward.append(f"iifname {cards} meta nfproto ipv6 {_FROM} != {cards} counter name wrong_source drop")
+        wrong.append(f"iifname {cards} ip saddr != {n.subnet} counter name wrong_source drop")
+        wrong.append(f"iifname {cards} meta nfproto ipv6 {_FROM} != {cards} counter name wrong_source drop")
     # and nobody on the internet can use an address from inside
-    forward.append(f'iifname "{WAN}" meta nfproto ipv6 {_FROM} {quoted(everywhere)} counter name wrong_source drop')
+    wrong.append(f'iifname "{WAN}" meta nfproto ipv6 {_FROM} {quoted(everywhere)} counter name wrong_source drop')
+    forward += _noted(settings, "wrong-source", wrong)
     forward += _private_places(settings)
     forward += _forbidden(settings)
     # port forwards and automatic mappings
@@ -537,7 +623,7 @@ def table(settings, router):
     for allow in between(settings):
         forward += _passed_on(settings, allow)
     forward += vpn[2]
-    forward.append("counter name dropped_passing drop")
+    forward += _noted(settings, "no-rule", ["counter name dropped_passing drop"])
     prerouting = ["type nat hook prerouting priority dstnat; policy accept;"]
     for f in settings.port_forwards:
         if f.enabled:
@@ -576,9 +662,17 @@ def table(settings, router):
     ]
     if settings.pair:
         out.append(f"  set {MOVED} {{ type ipv4_addr; flags timeout; }}")
+    if settings.firewall_log:
+        out += [f"  counter {name} {{}}" for name in LOG_COUNTERS.values()]
+        out += [f"  limit {name} {{ rate over {LOG_ALL}; }}" for name in LOG_LIMITS.values()]
+        out += [
+            f"  set {name} {{ type {kind}; size {MOST_LOGGED}; flags dynamic,timeout; timeout {LOG_SECONDS}s; }}"
+            for name, kind in LOG_SETS.items()
+        ]
     strangers = ["type filter hook prerouting priority mangle; policy accept;", *_strangers(settings)]
     seen = ["type filter hook prerouting priority mangle - 1; policy accept;", *_seen(settings)]
     for name, rules in (
+        *_log(settings).items(),  # first: a rule can only jump to a chain that is known
         ("seen", seen),
         ("strangers", strangers),
         ("input", chain_in),

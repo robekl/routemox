@@ -49,7 +49,7 @@ all_enabled() { # one by one: with several names, one that is enabled is enough 
 set_up() {
   mkdir -p /etc/routemox && cp "$work/pair.yaml" /etc/routemox/site.yaml && (cd /src && python3 -m routemox setup --router a) &&
     all_enabled nftables systemd-networkd keepalived conntrackd kea-dhcp4-server unbound chrony nginx ssh.socket routemox-ssh.socket \
-      routemox-watch routemox-control.socket routemox-web.socket routemox-monitor.socket routemox-guard &&
+      routemox-watch routemox-control.socket routemox-web.socket routemox-monitor.socket routemox-connection.socket routemox-guard &&
     [ "$(systemctl is-enabled networking)" = masked ] && [ "$(systemctl is-enabled radvd)" = disabled ] &&
     [ "$(systemctl is-enabled ssh.service)" = disabled ]
 }
@@ -387,6 +387,7 @@ load() { # settings, router
   cp -R "$out/etc/." /etc/
   check "$label nftables" nft -f /etc/routemox/firewall.nft
   check "$label nftables again, as at boot" nft -f /etc/nftables.conf
+  [ ! -e /etc/routemox/firewall-log.nft ] || check "$label nftables: firewall log" nft --check -f /etc/routemox/firewall-log.nft
   [ "$label" != pair/a ] || check "$label blocks devices" blocks_devices "$work/$name.yaml"
   [ "$label" != pair/a ] || check "$label backs up to another machine" backs_up
   [ "$label" != pair/a ] || check "$label asks for a certificate" asks_for_a_certificate
@@ -400,6 +401,7 @@ load() { # settings, router
   check "$label units" systemd-analyze verify --man=no chrony.service ssh.socket routemox-control.socket \
     routemox-web.socket routemox-control.service routemox-web.service routemox-watch.service routemox-mdns.service \
     routemox-monitor.socket routemox-monitor.service routemox-logs.service \
+    routemox-connection.socket routemox-connection.service routemox-firewall-log.service \
     systemd-networkd-wait-online.service unattended-upgrades.service routemox-tailscale.service
   if [ -f "$out/etc/apt/preferences.d/routemox-tailscale" ]; then
     check "$label only Tailscale comes from its source" only_tailscale
@@ -468,6 +470,7 @@ wan["answer_ping"], wan["drop_private_sources"] = True, False
 wan["address"], wan["gateway"] = "203.0.113.5/29", "203.0.113.1"
 site["time"] = {"servers": ["ntp1.example.com", "ntp2.example.com"]}
 site["mdns"] = {"enabled": True, "networks": list(site["networks"])}
+site["firewall_log"] = {"enabled": True, "internet": True}
 site["dns"]["intercept"] = {"enabled": True, "networks_left_out": ["guest"], "devices_left_out": ["server", "printer"]}
 site["reservations"] += [
     {"name": "by-id", "client_id": "ff:00:00:00:01:02:03", "network": "guest", "note": "only its name"},

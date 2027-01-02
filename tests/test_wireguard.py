@@ -604,9 +604,10 @@ def add_modules(folder, text):
 
 def test_an_update_adds_the_module_to_the_line_of_an_older_version(tmp_path):
     now = "hostname: a\n" + plan.at_start("eth0").decode() + "onboot: 1\n"
-    old = now.replace(" wireguard", "")
-    assert old != now and old.count("modprobe -a") == 1
-    for before in (old, now):
+    newer = now.replace(" nfnetlink_log", "")
+    old = newer.replace(" wireguard", "")
+    assert len({old, newer, now}) == 3 and old.count("modprobe -a") == 1
+    for before in (old, newer, now):
         assert add_modules(tmp_path, before) == (now, "")
     # what somebody added themselves stays, and a line of their own is not ours
     theirs = "lxc.hook.pre-start: sh -c 'modprobe -a tun; true'\n"

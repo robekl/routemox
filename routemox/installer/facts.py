@@ -13,7 +13,8 @@ import subprocess
 from pathlib import Path
 
 MODULES = ("macvlan", "sch_cake", "ifb", "act_mirred")
-OPTIONAL_MODULES = ("wireguard",)  # a router works without them, but not that function
+# A router works without them, but not that function: WireGuard, the firewall log
+OPTIONAL_MODULES = ("wireguard", "nfnetlink_log")
 NET = Path("/sys/class/net")
 PVE = Path("/etc/pve")
 GUEST_CARD = re.compile(

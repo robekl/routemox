@@ -28,7 +28,7 @@ export const PAGES = {
     more: ["This page can be opened only from networks you choose, and through Tailscale if you turn that on. It is never open to the internet.",
       "Admins can change everything. Viewers can look but not change anything.",
       `Signing out on the active router ends your sessions in every browser. After ${FACTS.session_days} days you sign in again in any case.`] },
-  monitoring: { name: "Monitoring", about: "Sends the routers’ logs to a syslog server, and lets Prometheus, Home Assistant and scripts read their state.",
+  monitoring: { name: "Monitoring", about: "Sends the routers’ logs to a syslog server, writes down what the firewall blocks, and lets Prometheus, Home Assistant and scripts read their state.",
     more: ["Both routers send their own journal. The list below the settings says whether that works now.",
       "A key for monitoring can only read. It works at the gateway address, where the active router answers for both."] },
   timeline: { name: "Timeline", about: "Lists what happened: failovers, outages, updates, and devices coming and going.",

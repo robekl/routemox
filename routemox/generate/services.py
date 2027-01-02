@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass
 
-from routemox import logs, mdns, monitor
+from routemox import firewall_log, logs, mdns, monitor
 from routemox.generate.common import GATEWAY_LINK_LOCAL, HEADER, WAN, hostname, lines, link_local
 from routemox.machine import COMMAND
 from routemox.ondemand import CONNECTION_SOCKET, CONTROL_SOCKET, MONITOR_SOCKET, WEB_SOCKET
@@ -31,6 +31,7 @@ def files(settings, router):
         "/etc/systemd/system/routemox-guard.service": GUARD_UNIT,
         "/etc/systemd/system/routemox-mdns.service": MDNS_UNIT,
         f"/etc/systemd/system/{logs.UNIT}.service": LOGS_UNIT,
+        f"/etc/systemd/system/{firewall_log.UNIT}.service": FIREWALL_LOG_UNIT,
         "/etc/apt/apt.conf.d/90routemox": UPDATES,
         "/etc/systemd/system/apt-daily-upgrade.timer.d/routemox.conf": updates(router),
         "/etc/systemd/system/apt-daily-upgrade.service.d/routemox.conf": UPDATE_ONLY_IF_SAFE,
@@ -49,6 +50,10 @@ def files(settings, router):
         result |= mapping(settings)
     if settings.logs:
         result[str(logs.CONFIG)] = json.dumps(sending(settings, router), indent=2) + "\n"
+    if settings.firewall_log:
+        cards = {i: n.name for n in settings.places.values() for i in n.interfaces}
+        about = {"cards": cards, "wan": WAN, "internet": settings.firewall_log.internet}
+        result[str(firewall_log.CONFIG)] = json.dumps(about, indent=2) + "\n"
     if settings.mdns.enabled:
         result[str(mdns.CONFIG)] = json.dumps(passing(settings, router), indent=2) + "\n"
     return result
@@ -162,6 +167,12 @@ NO_RIGHTS = (
     "SystemCallFilter=@system-service",
     "SystemCallErrorNumber=EPERM",
 )
+# The same, for what has to ask the kernel about its connections or packets
+ONE_RIGHT = (
+    *(line for line in NO_RIGHTS if line != "CapabilityBoundingSet="),
+    "CapabilityBoundingSet=CAP_NET_ADMIN",
+    "AmbientCapabilities=CAP_NET_ADMIN",
+)
 # They end by themselves when nobody uses the page, and start again after a fault. Their units have no limit for starts:
 # it would turn the socket off too.
 ON_DEMAND = (FIND, "Restart=on-failure", "RestartSec=2")
@@ -240,9 +251,7 @@ CONNECTION_UNIT = HEADER + lines(
     "ExecStart=/usr/bin/python3 -m routemox.connection",
     "SyslogIdentifier=routemox-connection",
     *ON_DEMAND,
-    *(line for line in NO_RIGHTS if line != "CapabilityBoundingSet="),
-    "CapabilityBoundingSet=CAP_NET_ADMIN",
-    "AmbientCapabilities=CAP_NET_ADMIN",
+    *ONE_RIGHT,
     "RestrictAddressFamilies=AF_UNIX AF_NETLINK",
 )
 
@@ -560,6 +569,29 @@ def passing(settings, router):
 
 
 # ---- logs
+
+# It keeps its right only until the kernel has agreed to hand over the packets, see `without_rights`. Its folder is in
+# memory, and stays when the program starts again.
+FIREWALL_LOG_UNIT = HEADER + lines(
+    "[Unit]",
+    "Description=Routemox: writes down what the firewall blocks",
+    "After=nftables.service",
+    "StartLimitIntervalSec=0",
+    "",
+    "[Service]",
+    "ExecStart=/usr/bin/python3 -m routemox.firewall_log",
+    f"SyslogIdentifier={firewall_log.UNIT}",
+    FIND,
+    "Restart=always",
+    "RestartSec=30",  # each start that fails leaves lines in the journal
+    *ONE_RIGHT,
+    f"RuntimeDirectory={firewall_log.UNIT}",
+    "RuntimeDirectoryPreserve=yes",
+    "RestrictAddressFamilies=AF_UNIX AF_NETLINK",
+    "",
+    "[Install]",
+    "WantedBy=multi-user.target",
+)
 
 # It reads what everything on the router writes, and talks to another machine, so it may do nothing else.
 LOGS_UNIT = HEADER + lines(

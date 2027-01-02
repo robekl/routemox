@@ -97,6 +97,7 @@ that an older version set up. If it is something else, add a look for it to `lab
 | `forced.py` | A handover to a router whose DNS server does not work, and to one that is silent |
 | `inward.py` | Port forwards from inside, at the public address, also through a handover |
 | `attackers.py` | The lists of known attackers: getting them, copying them, and what they block in each direction |
+| `refused.py` | The firewall log: what it says about a device, during a flood from the internet too, and that the program has no rights |
 | `pausing.py` | A device without internet access: open connections, a handover meanwhile, and the end of the pause. Also Wake-on-LAN |
 | `sources.py` | Forged source addresses from the pretend internet |
 | `upkeep.py` | Maintenance mode: restarts, handovers, a router that is off, and one without internet |

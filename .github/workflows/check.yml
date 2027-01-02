@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - run: python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt  # the layout test runs the web program
       - run: make lint page
-      - run: sudo modprobe -a sch_cake ifb act_mirred macvlan || true
+      - run: sudo modprobe -a sch_cake ifb act_mirred macvlan nfnetlink_log nft_log || true
       # Privileged, because loading firewall rules and making network cards needs it. The machine is thrown away.
       - run: >-
           docker run --rm --privileged -v /lib/modules:/lib/modules:ro -v "$PWD:/src:ro" debian:trixie

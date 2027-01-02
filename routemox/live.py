@@ -22,6 +22,7 @@ from routemox import (
     blocked,
     blocklist,
     change,
+    firewall_log,
     handover,
     health,
     link,
@@ -44,6 +45,7 @@ from routemox.faults import GAVE_UP
 from routemox.generate import services, wireguard
 from routemox.generate.common import HEARTBEAT_PORT, INSIDE, WAN, hostname
 from routemox.generate.failover import ALONE, ASIDE, HOLD_FILE, STAY
+from routemox.generate.firewall import LOG_COUNTERS
 from routemox.machine import COMMAND, container, read_json, run, write
 from routemox.names import Names
 from routemox.timeline import Recorder, Timeline
@@ -274,7 +276,7 @@ class Watch:
         self.certificate_problem, self.certificate_again = None, 0
         self.logs_silent_since = None
         self.name_problem = None  # why the public name does not lead here
-        self.seen_at = 0
+        self.seen_at = self.counted_at = 0
         self.blocked_due = {}  # {what is to be done about blocked devices: when}
         self.stale, self.stale_at = [], 0
         self.calm_since = None
@@ -724,6 +726,17 @@ class Watch:
             self.seen_at = now
             start("share-seen")
 
+    def look_after_firewall_log(self, now):
+        """What the firewall counted, for the program that writes its log. It has no right to ask for that itself."""
+        if self.site.firewall_log and not 0 <= now - self.counted_at < firewall_log.MINUTE:
+            self.counted_at, found = now, {"at": now}
+            for side, name in LOG_COUNTERS.items():
+                done = run("nft", "--json", "list", "counter", "inet", "routemox", name, seconds=health.NFT_SECONDS)
+                with contextlib.suppress(ValueError, KeyError, TypeError):  # not loaded yet
+                    parts = json.loads(done.stdout)["nftables"] if done.returncode == 0 else []
+                    found[side] = next(p["counter"]["packets"] for p in parts if "counter" in p)
+            write_json(firewall_log.COUNTED, found)
+
     def look_after_updates(self, mine, now):
         """Services that still use files from before an update. The router that stands by restarts for that; the active
         one only says so (see stale.py)."""
@@ -840,6 +853,7 @@ class Watch:
         self.look_after_attackers(mine, now)
         self.look_after_blocked(mine, now)
         self.look_after_seen(mine, now)
+        self.look_after_firewall_log(now)
         self.look_after_backup(mine, now)
         self.look_after_name(mine, now)
         self.look_after_certificate(mine, now)

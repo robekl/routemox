@@ -137,6 +137,7 @@ There is no build step. The web page is plain HTML, CSS and JavaScript.
 | `routemox/wireguard.py` | The VPN server: its interface, its key, and new devices |
 | `routemox/public_name.py`, `providers.py` | Dynamic DNS, and what each DNS provider wants to be asked |
 | `routemox/download.py`, `connect.py` | Getting lists over HTTPS, and connections that do not wait for broken IPv6 |
+| `routemox/firewall_log.py` | The program that writes down what the firewall blocked |
 | `routemox/monitor.py`, `connection.py`, `keys.py`, `faults.py` | What Prometheus, Home Assistant and scripts can read, the program that looks up a connection, the keys, and the names of everything that can be wrong |
 | `routemox/logs.py` | Sending the journal to a syslog server |
 | `routemox/offsite.py` | The copy of the settings on another machine |

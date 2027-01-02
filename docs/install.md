@@ -202,7 +202,7 @@ On the web page:
 Besides the containers:
 
 - Two `lxc.hook` lines in a router's `/etc/pve/lxc/NUMBER.conf` say what the host does each time it starts the router: load the
-  kernel modules that the router needs (`macvlan`, `sch_cake`, `ifb`, `act_mirred` and `wireguard`), turn off IPv6 for the host itself on
+  kernel modules that the router needs (`macvlan`, `sch_cake`, `ifb`, `act_mirred`, `wireguard` and `nfnetlink_log`), turn off IPv6 for the host itself on
   the WAN if the host has a network card there, and tell the router its container number. The lines belong to the container and go away with it.
 - `/etc/sysctl.d/60-routemox-BRIDGE.conf` turns off IPv6 for the host itself on the WAN bridge. This file is not needed in
   setup 4 when the host has no card of its own on the modem's VLAN.

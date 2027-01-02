@@ -41,6 +41,7 @@ TESTS = {
     "inward": None,
     "attackers": None,
     "pausing": None,
+    "refused": None,
     "sources": None,
     "upkeep": None,
     "outdated": None,

@@ -111,6 +111,8 @@ DEFAULTS = {
     "backup.enabled": False,
     "backup.port": 22,
     "backup.folder": "routemox",
+    "firewall_log.enabled": False,
+    "firewall_log.internet": False,
     "logs.enabled": False,
     "logs.port": 6514,  # syslog over TLS (RFC 5425, section 4.1)
     "logs.protocol": "tls",
@@ -526,6 +528,13 @@ class Logs:
 
 
 @dataclass(frozen=True)
+class FirewallLog:
+    """What the firewall blocked is written down, see firewall_log.py"""
+
+    internet: bool  # also what came from there, and not only what devices at home tried
+
+
+@dataclass(frozen=True)
 class Settings:
     routers: tuple  # ("a",) alone, or ("a", "b")
     connections: tuple
@@ -558,6 +567,7 @@ class Settings:
     public_name: PublicName
     backup: Backup | None  # None: off
     logs: Logs | None  # None: off
+    firewall_log: FirewallLog | None  # None: off
     email: bool  # devices may send through the routers
     alerts: Alerts | None  # None: off
     email_provider: tuple | None  # (host, port)
@@ -900,6 +910,7 @@ class _Reader:
                 "port_forwards",
                 "port_mapping",
                 "mdns",
+                "firewall_log",
                 "attackers",
                 "dns",
                 "web_page",
@@ -996,6 +1007,7 @@ class _Reader:
             public_name=public_name,
             backup=backup,
             logs=sent_logs,
+            firewall_log=self.firewall_log(raw.get("firewall_log")),
             email=email,
             alerts=alerts,
             email_provider=provider,
@@ -1750,6 +1762,11 @@ class _Reader:
             except public_keys.NotAKey as error:
                 self.bad("backup.host_key", error.code)
         return Backup(host, port, user, folder, key) if enabled else None
+
+    def firewall_log(self, raw):
+        x = self.section(raw, "firewall_log", {"enabled", "internet"})
+        found = FirewallLog(self.get(x, "firewall_log", "internet", bool))
+        return found if self.get(x, "firewall_log", "enabled", bool) else None
 
     def logs(self, raw, places):
         known = {"enabled", "server", "port", "protocol", "certificate", "least", "leave_out", "framing"}

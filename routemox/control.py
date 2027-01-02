@@ -21,6 +21,7 @@ from routemox import (
     certificate,
     change,
     codes,
+    firewall_log,
     handover,
     health,
     keys,
@@ -55,6 +56,7 @@ from routemox.page_facts import FACTS
 LONGEST = 1_100_000  # bytes in a request: what the web program accepts, and what it adds
 MOST_SHOWN = 20  # addresses of attackers that one device tried to reach
 SAME_AGAIN_SECONDS = 600
+WRITING_SECONDS = 180  # the firewall log writes for the page every minute
 RENEW_SECONDS = 900
 LOOK_SECONDS = 5  # for each of up to three connections to a syslog server; the page waits for 20
 NOW_SECONDS = 15  # for "Back up now"; the page waits for 20
@@ -957,6 +959,28 @@ class Control:
         self.change_people(change)
         self.note("account-gone", asker, name=given["name"])
 
+    def attempts(self, given, asker):
+        """What the firewalls of both routers blocked in the last day, as far as they remember it"""
+        found = {self.router: firewall_log.read(self.changes.root)}
+        if self.changes.site().pair:
+            try:
+                found[settings.other(self.router)] = self.changes.partner("attempts")
+            except Unreachable:  # or an older version, which has none
+                found[settings.other(self.router)] = {}
+        now, known = self.clock(), read_json(self.changes.kept / "devices.json", {})
+        reserved = {r.mac: r.name for r in self.changes.site().reservations if r.mac}
+        every = [{"router": router, **one} for router, r in found.items() for one in r.get("attempts") or ()]
+        for one in every:
+            about = known.get(one["mac"])
+            one["name"] = reserved.get(one["mac"]) or (about.get("name") if isinstance(about, dict) else None) or ""
+            one["text"] = firewall_log.REASONS.get(one["reason"]) or one["reason"]
+        return {
+            "routers": {router: abs(now - r.get("at", 0)) <= WRITING_SECONDS for router, r in sorted(found.items())},
+            "attempts": sorted(every, key=lambda one: one["last"] or 0, reverse=True)[: firewall_log.MOST_SHOWN],
+            "internet": sum(r.get("internet", 0) for r in found.values()),
+            "since": {router: r.get("since") for router, r in sorted(found.items())},
+        }
+
     # ---- keys for monitoring systems
 
     def monitoring_keys(self, given, asker):
@@ -1142,6 +1166,7 @@ ACTIONS = {
     "test-alert": (ADMIN, Control.test_alert),
     "tailscale": (ADMIN, Control.tailscale),
     "people": (ADMIN, Control.people),
+    "attempts": (VIEWER, Control.attempts),
     "keys": (ADMIN, Control.monitoring_keys),
     "key-new": (ADMIN, Control.key_new),
     "key-remove": (ADMIN, Control.key_remove),

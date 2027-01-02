@@ -11,6 +11,7 @@ from routemox import (
     alerts,
     change,
     codes,
+    firewall_log,
     handover,
     history,
     keys,
@@ -26,7 +27,7 @@ from routemox import (
     settings,
     timeline,
 )
-from routemox.generate import network
+from routemox.generate import firewall, network
 from routemox.generate.services import GUARD_SECONDS
 from routemox.installer import __main__ as install
 from routemox.installer import around, plan
@@ -48,6 +49,9 @@ NUMBERS = {
     "most_keys": keys.MOST,
     "seen_days": seen.KEEP_SECONDS / 86400,
     "seen_most": seen.MOST_ADDRESSES,
+    "log_each": int(firewall.LOG_EACH.split("/")[0]),
+    "log_lines": firewall_log.LINES_AN_HOUR,
+    "log_one": firewall_log.LINES_OF_ONE,
     "logs_fault": live.LOGS_FAULT_SECONDS / 60,
     "logs_wait": logs.WAITS[-1],
     "mapped_hours": settings.DEFAULTS["port_mapping.lifetime_seconds"][1] / 3600,

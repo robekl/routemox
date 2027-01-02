@@ -49,6 +49,36 @@ queries to servers on the internet go to the router instead.
 **Which addresses devices use** is noted by the firewall too, in sets of their own for each network (`seen4_…` and `seen6_…`): the MAC address and the IP address of whoever begins a connection or asks whether
 an IPv6 address is free. They decide nothing. The list of devices is made from them, see [Monitoring](monitoring.md#the-json).
 
+## Firewall log
+
+Off after the installation (`firewall_log`, page "Monitoring"). With it, each router writes down what its firewall blocks, and why:
+
+```
+BLOCKED reason=no-rule from=guest to=home protocol=tcp source=10.10.30.9:40112 destination=10.10.10.50:22 mac=02:00:00:00:00:62 packets=1
+```
+
+| `reason` | Why it was blocked |
+|---|---|
+| `no-rule` | No rule allows it. "May reach" or an exception would |
+| `wrong-source` | The sender's address does not belong to where it came from, see [Source addresses from the internet](#source-addresses-from-the-internet) |
+| `private-address` | The network may not reach private addresses behind the WAN, such as the modem's page |
+| `to-attacker`, `from-attacker` | The other side is on a list of [known attackers](#known-attackers) |
+| `blocked-device` | You took internet access from the device |
+| `mapping-too-long` | The device asked for an open port (NAT-PMP) for a longer time than is allowed |
+
+- **`from` and `to`** name a network, `internet`, `router`, `(vpn)` for WireGuard or `(sync)` for the link between the routers.
+- **Where it is:** in the router's systemd journal, `journalctl -t routemox-firewall-log`. If a [syslog server](monitoring.md#logs-to-a-syslog-server) is set up, it goes there too. The page "Monitoring" shows what devices tried in the
+  last day, from both routers, or since the router's last start.
+- **Attempts from the internet** are only counted at first, because there are many at every public address. `internet: true` writes them down too.
+- **Repeats** of the same attempt get one line a minute, with the number of packets.
+- **Limits:** the firewall hands over up to <!-- log_each -->6 packets a minute from each device and from each address on the internet (IPv6: from each /64), after the first 10. Each side gets at most <!-- log_lines -->300 lines an hour, and each device <!-- log_one -->60 of them. So a flood neither fills
+  the disk nor pushes older messages out of the journal. One from the internet does not hide what a device at home tried, and one noisy device does not hide another, unless it
+  forges thousands of MAC addresses. The line about what was left out then shows that something is going on.
+- **Nothing is left out in silence:** a line such as `LEFT-OUT from=internet packets=1019871` says how many more were blocked.
+- **Not in the log:** packets of connections that have ended, broadcast and multicast, what comes for a blocked device, and IPv6 through WireGuard.
+
+The firewall blocks the same with the log and without it. The program that reads the packets has no rights while it does so, because anybody on the internet can choose what is in them.
+
 ## IPv6
 
 IPv6 is on after the installation. It works alongside IPv4 and fails over together with it.

@@ -249,7 +249,7 @@ logs:
 ```
 
 - **What is sent:** the time, the router's name, the program, its process ID, the level and the text. The texts have MAC addresses, IP addresses and host names of your
-  devices (Kea), sign-ins over SSH, and senders and recipients if the routers pass on email (Postfix). DNS queries are not in the journal, and neither are command lines
+  devices (Kea), sign-ins over SSH, senders and recipients if the routers pass on email (Postfix), and, with the [firewall log](firewall.md#firewall-log) on, where devices tried to connect in vain. DNS queries are not in the journal, and neither are command lines
   of programs, which are left out.
 - **Both routers send,** each from its own address and under its own name, such as `routemox-a.home.arpa`. A failover interrupts nothing if the server is in one of your
   networks.

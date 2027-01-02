@@ -12,7 +12,7 @@ import stat
 LONGEST = 16_384  # bytes
 
 
-def read(path):
+def read(path, longest=LONGEST):
     """The object in this JSON file, or {} if it is anything but that."""
     try:
         file = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -21,8 +21,8 @@ def read(path):
     try:
         if not stat.S_ISREG(os.fstat(file).st_mode):
             return {}
-        data = os.read(file, LONGEST + 1)
-        found = json.loads(data) if len(data) <= LONGEST else {}
+        data = os.read(file, longest + 1)
+        found = json.loads(data) if len(data) <= longest else {}
     except (OSError, ValueError, RecursionError):
         return {}
     finally:

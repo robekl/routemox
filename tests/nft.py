@@ -29,6 +29,9 @@ class Packet:
     target: str = ""  # the address that neighbor discovery asks about
     payload: bytes = b""  # what follows the UDP header
     own: bool = True  # is `dst` an address of the card it came in on?
+    group: bool = False  # is `dst` a broadcast or multicast address?
+    over: tuple = ()  # the limits, and the sets with a limit for each, that are used up
+    counted: list = field(default_factory=list)  # the counters that this packet was added to
 
     @property
     def version(self):
@@ -82,10 +85,19 @@ def verdict(rule, p):
         word = t.pop(0)
         if word in ("accept", "drop", "masquerade"):
             return word if ok else None
+        if word in ("return", "log"):
+            return word if ok else None
+        if word == "jump":  # only to the chains for the log, which decide nothing
+            p.noted += [t[0]] if ok else []
+            return None
         if word == "reject":
             assert t[0] == "with" and (t[1] == "icmpx" or t[1:] == ["tcp", "reset"]), rule
             assert t[1] != "tcp" or not ok or p.proto == "tcp", rule  # nft refuses such a rule without the protocol
             return ("reset" if t[1] == "tcp" else word) if ok else None
+        if word == "update" and "limit" in t[1]:
+            ok &= {4: "ip6", 6: "ip"}[p.version] not in t[1] and t[0].removeprefix("@") in p.over
+            del t[:2]
+            continue
         if word in ("update", "delete"):
             # what is noted says for which version of IP the rule is
             ok &= {4: "ip6", 6: "ip"}[p.version] not in t[1]
@@ -100,14 +112,18 @@ def verdict(rule, p):
             assert not ok or t[0] == ("ip" if p.version == 4 else "ip6"), rule
             return t[2] if ok else None
         if word in ("iif", "iifname"):
-            ok &= _in(p.iif, t.pop(0))
+            not_equal = t[0] == "!="
+            if not_equal:
+                t.pop(0)
+            ok &= _in(p.iif, t.pop(0)) != not_equal
         elif word == "oifname":
             ok &= _in(p.oif, t.pop(0))
         elif word == "fib":
             what, result = t.pop(0), t.pop(0)
             if result == "type":  # an address of the router, on whatever card
-                assert (what, t.pop(0)) == ("daddr", "local"), rule
-                ok &= p.dst in p.locals
+                kind = t.pop(0)
+                assert what == "daddr" and kind in ("local", ["broadcast", "multicast"]), rule
+                ok &= p.dst in p.locals if kind == "local" else p.group
                 continue
             if result == ".":  # fib daddr . iif type != local: not an address of the card it came in on
                 assert (what, t[:4]) == ("daddr", ["iif", "type", "!=", "local"]), rule
@@ -195,18 +211,24 @@ def verdict(rule, p):
             ok &= len(value) == size and (number > wanted if above else number == wanted)
         elif word == "counter":
             assert t.pop(0) == "name"
+            p.counted += [t[0]] if ok else []
             t.pop(0)
+        elif word == "limit" and t[0] == "name":
+            ok &= t[1] in p.over
+            del t[:2]
         elif word == "limit":
             assert t.pop(0) == "rate"
             t.pop(0)
         else:
             raise AssertionError(f"unknown expression {word!r} in {rule!r}")
+    if re.search(r"counter name \w+$", rule):
+        return None  # it only counts
     raise AssertionError(f"no verdict in {rule!r}")
 
 
 def run(text, name, packet):
     head, *rules = chain(text, name)
-    for rule in rules:
+    for rule in rules if head.startswith("type ") else (head, *rules):  # one that others jump to has no such line
         result = verdict(rule, packet)
         if result:
             return result

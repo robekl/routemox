@@ -36,6 +36,7 @@ disk cache is left out.
 - **The program that answers monitoring systems** takes 6.4 MB while something asks at least every 10 minutes, and nothing otherwise (January 2027, `lab/monitoring.py`).
 - **The program that looks up connections** takes 5 MB, in the same way (January 2027, `lab/monitoring.py`).
 - **The program that sends the logs to a syslog server** takes 10 to 11 MB, and nothing while that is off (January 2027, `lab/journal.py`).
+- **The program that writes the firewall log** takes 5.4 MB during a flood, and nothing while that is off (January 2027, `lab/refused.py`).
 - **Disk cache:** ZFS keeps it in the memory of the host. On other storage, it counts as additional memory of the container, and the kernel
   gives it back when memory is needed.
 - **Disk and processor:** up to 456 MB of disk space and 4 percent of one processor core.

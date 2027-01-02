@@ -19,10 +19,11 @@ STEPS = (
     (r"systemctl restart miniupnpd", "restart-mapping"),
     (r"systemctl restart --no-block \S*tailscale\S*", "restart-tailscale"),
     # measured: no packet is lost, and open connections go on (docs/reference/measurements.md)
-    (r"systemctl (reload|start|daemon-reload|enable|disable|stop|restart routemox-(mdns|logs|ssh\.socket))\b.*", None),
+    (r"systemctl restart routemox-(mdns|logs|firewall-log|ssh\.socket)", None),
+    (r"systemctl (reload|start|daemon-reload|enable|disable|stop)\b.*", None),
     (r"(TEST|sysctl|nft|tc|conntrackd|unbound-control|ip link delete|networkctl reload)\b.*", None),
     (
-        r"ACTION (note-attackers|load-attackers|load-blocked|wait-for-networks|stay-active|remove-old-files|"
+        r"ACTION (note-attackers|load-attackers|load-blocked|load-log|wait-for-networks|stay-active|remove-old-files|"
         r"stop-tailscale|stop-shaping|reload-dhcp|forget-logs)",
         None,
     ),

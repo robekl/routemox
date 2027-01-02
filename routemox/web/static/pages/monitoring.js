@@ -1,4 +1,4 @@
-// What other machines get from the routers: their logs, and numbers for whoever has a key.
+// What other machines get from the routers: their logs, and numbers for whoever has a key. And what the firewall blocked.
 // Followed: Apple, Alerts, Writing (empty states), Toggles, Feedback; MDN, status role (docs/page-guidelines.md).
 import { proven, request } from "../server.js";
 import { advanced } from "../advanced.js";
@@ -70,6 +70,32 @@ function logs(opened, admin, first) {
   return { node, tell };
 }
 
+// ---- the firewall log
+
+const where = (place, address, port) => h("span", {}, place === "internet" ? "Internet" : place === "router" ? "The router" : place, address && h("span", { class: "mono" }, ` ${address}${port == null ? "" : `, port ${port}`}`));
+
+export function firewallLog(opened, admin) {
+  const { firewall_log: now } = opened.settings, on = check(now.enabled), internet = check(now.internet), place = h("div", { role: "status", "data-attempts": true });
+  const more = field("Write down attempts from the internet too", internet, { where: "firewall_log.internet", help: "There are many at every public address, and they say little. Without this, they are only counted." });
+  const update = () => { more.hidden = !on.checked; };
+  on.addEventListener("change", update);
+  update();
+  const draw = async () => {
+    const answer = (await request("attempts"))?.ok;
+    if (!answer) { place.replaceChildren(h("p", { class: "problem" }, "The router did not say what was blocked. Open this page again.")); return; }
+    const routers = Object.entries(answer.routers), who = (name) => (routers.length > 1 ? `Router ${name.toUpperCase()}` : "The router");
+    const late = routers.filter(([name]) => answer.since[name] * 1000 > Date.now() - 86_340_000); // less than a day ago
+    place.replaceChildren(...routers.filter(([, writing]) => !writing).map(([name]) => h("p", { class: "quiet", "data-silent": name }, `${who(name)} has not reported yet.`)),
+      table("What devices tried in the last day", ["Device", "To", "Why it was blocked", "Packets", "Last"], answer.attempts.map((a) => [a.name || a.mac || where(a.from, a.source), where(a.to, a.destination, a.port), a.text, String(a.packets), ago(a.last * 1000)]), "Nothing that a device tried was blocked."),
+      h("p", { "data-internet": answer.internet }, `From the internet, ${answer.internet.toLocaleString("en-US")} packets were blocked in the last day.`),
+      ...late.map(([name]) => h("p", { class: "quiet", "data-since": name }, `${who(name)} remembers this only since its last start: ${atTime(answer.since[name] * 1000)}.`)));
+  };
+  if (now.enabled) draw();
+  return card(opened, admin, "Firewall log", "Firewall log", [
+    field("Write down what the firewall blocks", on, { where: "firewall_log.enabled", help: "Each blocked attempt of a device goes to the router’s log, with the reason. The syslog server gets it too, if there is one." }), more, now.enabled && place,
+  ], (s) => { s.firewall_log = { enabled: on.checked, internet: internet.checked }; });
+}
+
 // ---- keys. Like accounts, they take effect at once and are not in the history
 
 const ADDRESSES = [["/metrics", "for Prometheus"], ["/api/v1/status", "JSON: health and traffic"], ["/api/v1/devices", "JSON: devices"], ["/api/v1/connection", "JSON: which device has a connection"]];
@@ -117,7 +143,7 @@ export function keys() {
 export async function monitoring(place, state) {
   const admin = state.account.role === "admin", opened = await open();
   const { node, tell } = logs(opened, admin, state), listen = (event) => tell(event.detail);
-  place.replaceChildren(node, ...(admin ? [keys()] : []));
+  place.replaceChildren(node, firewallLog(opened, admin), ...(admin ? [keys()] : []));
   document.addEventListener("state", listen);
   return () => document.removeEventListener("state", listen);
 }

@@ -107,7 +107,7 @@ def test_a_viewer_can_change_nothing(service):
 
 def test_everything_that_changes_something_needs_an_admin():
     viewers = {name for name, (needed, _) in control.ACTIONS.items() if needed == accounts.VIEWER}
-    looking = {"state", "settings", "traffic", "devices", "history", "show", "timeline", "look-up"}
+    looking = {"state", "settings", "traffic", "devices", "history", "show", "timeline", "look-up", "attempts"}
     second = {"second-new", "second-on", "second-off", "second-codes"}  # their own
     assert viewers == {*looking, "own-password", "sign-out", *second}
 

@@ -38,7 +38,7 @@ offered · **No:** the documentation says so · **Planned:** will be supported i
 | IP blocklists (threat feeds) | Yes | Yes | Yes | Yes | Part | – | Part | Yes |
 | GeoIP blocking | – | Yes | Part | Yes | Part | Yes | – | Yes |
 | IDS/IPS | – | Yes | Part | Yes | Part | Yes | – | Yes |
-| Firewall log | Planned | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Firewall log | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | **Devices** | | | | | | | | |
 | One-click DHCP reservation | Yes | Yes | Yes | – | Yes | Yes | Yes | Yes |
 | Hostname without an address reservation | Yes | Part | Yes | Yes | Yes | – | Yes | – |

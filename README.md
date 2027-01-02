@@ -109,7 +109,7 @@ computer of its own.
 | **Traffic shaping** | Optional: CAKE (SQM) keeps the queue on the WAN short in both directions, so latency stays low during large transfers. Live graphs show the queue delay and the dropped packets, for uploads in each of CAKE's four tins. |
 | **NTP and email** | A time server, and an outgoing mail relay for printers and other devices. |
 | **Email alerts** | Optional: the routers tell you when one takes over, when internet access was lost, when something has a fault, when a device tried to reach a known attacker, or when a new device appears. |
-| **Monitoring** | Optional: Prometheus, Home Assistant and scripts read the state of the routers, the traffic and the list of devices, each with a key of its own, and can change nothing. A sensor at the WAN, such as Suricata, can ask which device a connection belongs to. Both routers can send their logs to a syslog server over TLS. |
+| **Monitoring** | Optional: Prometheus, Home Assistant and scripts read the state of the routers, the traffic and the list of devices, each with a key of its own, and can change nothing. A sensor at the WAN, such as Suricata, can ask which device a connection belongs to. Both routers can send their logs to a syslog server over TLS. A firewall log tells what was blocked, and why. |
 | **Safe changes** | The router on standby tries each change first and checks by itself that all its services work. Only if they do, the active router uses the change too. A single router tries and checks the change itself. The web page then asks you to confirm that everything still works. Without your confirmation within <!-- confirm -->2 minutes, the previous settings come back by themselves. If both routers were changed while they could not reach each other, you choose which settings count. A preview shows beforehand what a change does and what it interrupts. History with undo, and a backup file. |
 | **Let's Encrypt** | Optional: a certificate that every browser trusts, for a name of your own. The page stays closed to the internet. |
 | **WireGuard** | Optional: phones and laptops reach your home from anywhere, without an account at another company. Set up with a QR code. |
@@ -127,7 +127,7 @@ computer of its own.
 - **Remote access:** ZeroTier and NetBird. Your home networks and an exit node through Tailscale, as WireGuard has them now.
   Cloudflare Tunnel for services that others may reach.
 - **DNS:** stronger blocklists for each network, a query log, any DNS over TLS server, and other servers for chosen domains.
-- **Monitoring:** a firewall log, and an integration for Home Assistant.
+- **Monitoring:** an integration for Home Assistant.
 - **Web page:** signing in with a passkey.
 
 ## What it looks like

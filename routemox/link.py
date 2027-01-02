@@ -18,7 +18,19 @@ KEY = f"{FOLDER}/key"
 ANSWER = f"{COMMAND} answer"
 VERBS = (
     *("history", "entries", "file", "try", "wait", "keep", "drop"),
-    *("list", "attackers", "tailscale", "blocked", "force", "backed-up", "decided", "named", "keys-used", "seen"),
+    *(
+        "list",
+        "attackers",
+        "tailscale",
+        "blocked",
+        "force",
+        "backed-up",
+        "decided",
+        "named",
+        "keys-used",
+        "seen",
+        "attempts",
+    ),
 )
 SECONDS = 90  # trying settings takes the longest: about 10 seconds
 

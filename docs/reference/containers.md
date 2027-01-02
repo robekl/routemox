@@ -25,8 +25,8 @@ Each router is an unprivileged Debian 13 container with the network cards `wan` 
 Two LXC hooks in the container's own file, `/etc/pve/lxc/NUMBER.conf`, run on whichever host starts the router, also on one that joined the
 cluster later (lxc.container.conf(5), "Container hooks"):
 
-- **`lxc.hook.pre-start`** loads the kernel modules `macvlan`, `sch_cake`, `ifb`, `act_mirred` and `wireguard`, which a container cannot load
-  itself. A host may lack the last one; only WireGuard needs it. If the host had a network card on the WAN when the router was installed, the
+- **`lxc.hook.pre-start`** loads the kernel modules `macvlan`, `sch_cake`, `ifb`, `act_mirred`, `wireguard` and `nfnetlink_log`, which a container cannot load
+  itself. A host may lack the last two: then only WireGuard or the firewall log does not work. If the host had a network card on the WAN when the router was installed, the
   hook also turns off IPv6 for the host itself on the card of that name.
 - **`lxc.hook.autodev`** tells the router its container number, which the overview, `routemox status` and the log show.
 

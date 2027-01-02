@@ -441,8 +441,8 @@ def at_start(outside):
 
 # At the end of an update, what a step says after this mark is told. See __main__.py
 NO_MODULE = (
-    f"{NOTE}The kernel module for WireGuard could not be added for this container. Everything else works. Run the "
-    "update again when the host can write to /etc/pve."
+    f"{NOTE}A kernel module, for WireGuard or the firewall log, could not be added for this container. Everything "
+    "else works. Run the update again when the host can write to /etc/pve."
 )
 
 

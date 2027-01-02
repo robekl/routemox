@@ -10,7 +10,7 @@ import re
 import time
 from pathlib import Path
 
-from routemox import attackers, blocked, generate, health, logs, mdns, setup
+from routemox import attackers, blocked, firewall_log, generate, health, logs, mdns, setup
 from routemox.generate import dns, failover, firewall, tailscale, wireguard
 from routemox.generate.common import WAN, WAN_IFB
 from routemox.handover import ACTIVE, IDLE
@@ -18,12 +18,13 @@ from routemox.machine import read_json, run, write
 from routemox.settings import SettingsError, load
 
 NETWORK = "/etc/systemd/network/"
+FIREWALL = "/etc/routemox/firewall.nft", firewall.LOG_FILE, "/etc/nftables.conf"
 UNITS = "/etc/systemd/system/"
 RADVD = "/etc/radvd.conf"
 # What a program that refuses its file must not be asked to do: words in the commands that would load it.
 TESTED = {
     "unbound-checkconf": ("unbound",),
-    "nft": ("nft --file",),
+    "nft": ("nft --file", "load-log"),
     "nginx": ("reload nginx",),
     "kea-dhcp4": ("reload-dhcp", "restart-dhcp"),
     "keepalived": ("reload keepalived", "stay-active"),
@@ -61,7 +62,7 @@ def steps(old, new, was, now, active, router):
     out = []
     if touched("/etc/unbound/"):
         out.append(("TEST", "unbound-checkconf"))
-    if touched("/etc/routemox/firewall.nft", "/etc/nftables.conf"):
+    if touched(*FIREWALL):
         out.append(("TEST", "nft", "--check", "--file", "/etc/nftables.conf"))
     if touched("/etc/nginx/"):
         out.append(("TEST", "nginx", "-t"))
@@ -79,9 +80,12 @@ def steps(old, new, was, now, active, router):
         out.append(("ACTION", "forget-logs"))  # turned on again, it starts with what happens then
     if touched("/etc/sysctl.d/"):
         out.append(("sysctl", "-e", "-q", "-p", "/etc/sysctl.d/60-routemox.conf"))
-    if touched("/etc/routemox/firewall.nft", "/etc/nftables.conf"):
+    if touched(*FIREWALL):
         # the new table has empty sets, and what the firewall noted in the old ones would be lost
         out += [("ACTION", "note-attackers"), ("nft", "--file", "/etc/nftables.conf"), ("ACTION", "load-attackers")]
+        if now.firewall_log:
+            # Whoever turns it on wants to know if it does not work. For every other change, that is no reason to stop
+            out.append(("ACTION", "load-log") if was.firewall_log else ("nft", "--file", firewall.LOG_FILE))
         out.append(("ACTION", "load-blocked"))
         moved = firewall.moved(was, now, router)
         out += [("nft", moved)] if moved else []
@@ -147,6 +151,8 @@ def steps(old, new, was, now, active, router):
         out.append(("systemctl", "restart", "chrony"))
     if touched(str(mdns.CONFIG)) and was.mdns.enabled and now.mdns.enabled:
         out.append(("systemctl", "restart", "routemox-mdns"))
+    if touched(str(firewall_log.CONFIG)) and was.firewall_log and now.firewall_log:
+        out.append(("systemctl", "restart", firewall_log.UNIT))
     if touched(str(logs.CONFIG)) and was.logs and now.logs:
         out.append(("systemctl", "restart", logs.UNIT))
     if touched("/etc/nginx/"):
@@ -256,6 +262,8 @@ class Applier:
             blocked.load(
                 now, self.root / "var/lib/routemox", self.root / "run/routemox", self.run
             )  # if not, live.py does
+        if action == "load-log":
+            self.run("nft", "--file", firewall.LOG_FILE)
         if action == "forget-logs":
             place = self.root / str(logs.PLACE).lstrip("/")
             for file in (place, place.with_name(f"{place.name}.new")):  # the second if it was ended while it wrote

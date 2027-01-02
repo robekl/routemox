@@ -37,6 +37,7 @@ const settings = {
   dns_provider: { service: "cloudflare" }, public_name: { name: "home.example.com", update: true, ipv6: true },
   backup: { enabled: true, host: "nas.example.com", port: 2222, user: "keeper", folder: "/srv/routemox", host_key: "ssh-ed25519 AAAA" },
   logs: { enabled: true, server: "10.20.10.60", port: 514, protocol: "tcp", least: "warning", leave_out: ["kea-dhcp4", "unbound"], framing: "line" },
+  firewall_log: { enabled: true, internet: true },
   time: { servers: ["time.example.com"], intercept: { enabled: true, networks_left_out: ["guest"], devices_left_out: ["printer"] } },
   email: { enabled: true, provider: "smtp.example.com:587", alerts: { enabled: true, to: ["me@example.com"], sender: "routers@example.com", events: ["failover", "device"] } },
 };
@@ -100,7 +101,7 @@ test("a form saved unchanged sends the settings as they were", async (t) => {
     for (const form of forms(root)) { assert.deepEqual(await save(form), fill(settings, defaults), name); n += 1; }
     close();
   }
-  assert.equal(n, 20 + 3 + 2 + 1 + 1 + 1); // cards; networks, reservations, exceptions, forwards, names
+  assert.equal(n, 21 + 3 + 2 + 1 + 1 + 1); // cards; networks, reservations, exceptions, forwards, names
 });
 
 test("every page works right after the installation, with nothing added yet", async (t) => {
@@ -1106,6 +1107,33 @@ test("the dialog for a network has a preview, and it sends what would be saved",
   assert.deepEqual(await save(form), given.settings);
   for (const box of document.querySelectorAll("dialog")) box.close();
   close();
+});
+
+// ---- the firewall log
+
+const ATTEMPT = { router: "a", reason: "no-rule", text: "x", from: "guest", to: "home", protocol: "tcp", mac: "02:00:00:00:00:62", source: "10.20.3.9", destination: "10.20.10.9", port: 22, packets: 3, last: 5, name: "tv" };
+
+test("the firewall log shows what devices tried, and which router is silent", async (t) => {
+  answers.attempts = { ok: { routers: { a: true, b: false }, internet: 1234, since: { a: Date.now() / 1000 - 60, b: null }, attempts: [ATTEMPT, { ...ATTEMPT, name: "", mac: null, to: "internet", port: null }] } };
+  const { root } = await visit(t, "monitoring"), place = root.querySelector("[data-attempts]");
+  await settle();
+  assert.equal(place.querySelectorAll("tbody tr").length, 2);
+  assert.deepEqual(place.querySelectorAll("[data-silent]").map((n) => n.dataset.silent), ["b"]);
+  assert.equal(place.querySelector("[data-internet]").dataset.internet, "1234");
+  assert.deepEqual(place.querySelectorAll("[data-since]").map((n) => n.dataset.since), ["a"]); // or "nothing" would seem to count for a day
+});
+
+test("the firewall log asks for nothing while it is off", async (t) => {
+  const own = structuredClone(settings), mine = asked.length;
+  own.firewall_log = { enabled: false, internet: false };
+  const { root } = await visit(t, "monitoring", own);
+  assert.equal(root.querySelector("[data-attempts]"), null);
+  assert.ok(!asked.slice(mine).some(([action]) => action === "attempts"));
+  const on = root.querySelector("[data-where='firewall_log.enabled'] input"), more = root.querySelector("[data-where='firewall_log.internet']");
+  assert.equal(more.hidden, true); // it says nothing while the log is off
+  on.checked = true;
+  on.dispatchEvent(new Event("change"));
+  assert.equal(more.hidden, false);
 });
 
 // ---- logs to a syslog server

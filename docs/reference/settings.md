@@ -91,6 +91,7 @@ backup:
   folder: routemox  # below the user's home folder
   host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB
 logs: {enabled: true, server: logs.home.arpa, leave_out: [kea-dhcp4]}
+firewall_log: {enabled: true, internet: false}  # internet: also what came from there
 web_page:
   https: {enabled: true, certificate: built-in}
   http: {enabled: false}
@@ -114,7 +115,7 @@ email:
 
 The tables below explain the connection, the networks, the reservations and the time. Most other settings are explained with their function:
 [firewall](firewall.md), [DNS, NTP interception and device discovery](dns.md), [remote access](remote-access.md),
-[web page and email alerts](web-page.md), [logs](monitoring.md#logs-to-a-syslog-server).
+[web page and email alerts](web-page.md), [logs](monitoring.md#logs-to-a-syslog-server) and the [firewall log](firewall.md#firewall-log).
 
 ### Internet connection
 

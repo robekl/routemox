@@ -20,6 +20,7 @@ from routemox import (
     acme,
     apply,
     effects,
+    firewall_log,
     handover,
     keys,
     link,
@@ -820,6 +821,8 @@ class Changes:
             return {"devices": seen.Seen(self.kept, self.running).hear(given.get("devices"), self.clock())}
         elif verb == "keys-used":
             return {"used": self.keys_used()}
+        elif verb == "attempts":
+            return firewall_log.read(self.root)
         elif verb == "tailscale":
             return tailscale.state(self.site(), self.root, self.run)
         else:

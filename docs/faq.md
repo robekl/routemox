@@ -17,7 +17,8 @@ Newer standards describe the two properties separately, because many routers do 
 Routemox has endpoint-independent mapping, and address and port-dependent filtering. The lab checks both (`lab/services.py`).
 
 **If two devices use the same port at the same time,** such as two consoles with the same game, one of them can get another public port, and not the same one for every
-destination. Its direct connections may then fail, as with a symmetric NAT. Give each device a port of its own if the game allows it.
+destination. Its direct connections may then fail, as with a symmetric NAT. Give each device a port of its own if the game allows it. The Xbox has a good setting for that, for every game that uses the Xbox's preferred port: under
+"Advanced settings" of its network settings, "Alternate port selection" replaces the usual UDP port 3074 ([Microsoft](https://docs.xbox.com/build/console-features/networking/game-mesh/preferred-local-udp-multiplayer-port-networking), January 2027).
 
 **To test your own connection,** open [whatsmynat.com](https://whatsmynat.com) in a browser at home, or use the network test of the console. whatsmynat.com belongs to somebody else: it
 asks public STUN servers for your public address and port, and its own server then tries to reach that port. The result counts for the whole way to the internet, so a second NAT at your

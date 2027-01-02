@@ -81,9 +81,9 @@ def main():
     idle = "b" if here == "a" else "a"
     before = inside(ROUTERS[here], COMMAND, "history").splitlines()[-1].split()[0]
     serve()
-    server = address(HOME)
+    home = address(HOME)
     write(900_001, 900_003)  # before it is on: these must not be sent
-    on = {"enabled": True, "server": server, "certificate": inside(HOME, "cat", f"{TLS}/server.crt")}
+    on = {"enabled": True, "server": home, "certificate": inside(HOME, "cat", f"{TLS}/server.crt")}
     try:
         said = keep(here, {**settings(here), "logs": on}, "logs")
         say("KEPT" in said, f"logs are on: {said.split()[:2]}")

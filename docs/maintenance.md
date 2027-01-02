@@ -151,7 +151,7 @@ make the other router active with "Hand over", and then treat this one as lost.
    - **Its host is gone, and was in the same Proxmox cluster:** delete `/etc/pve/nodes/OLDHOST/lxc/NUMBER.conf` on another host.
    - **Its host is gone, and was not in the same cluster:** there is nothing to remove now. But if you ever repair that host, start it
      without its network cables and remove the old router before you connect them. Otherwise two routers have the same addresses.
-3. **Prepare the host for the new router** as ["What you need"](install.md#what-you-need) describes.
+3. **Prepare the host for the new router** as ["Requirements"](install.md#requirements) describes.
 4. **Run `./install`** on the host with the router that is left. The script asks whether the other router is gone for good. Answer yes.
    The new router downloads its packages through the one that is left, which then restarts once: for about
    <!-- without_other -->17 seconds there is no internet access, no DNS, no DHCP and no traffic between your networks. A device that asks
@@ -195,7 +195,7 @@ describes. Make router A active with "Hand over", and then make router B again o
 Do not accept that if its bridge has no network port: choose a bridge and VLAN ID that reach both hosts. Devices keep their addresses and
 their gateway.
 
-1. **Prepare the new host** as ["What you need"](install.md#what-you-need) describes. Its bridges need the same names as on the old host, and the same networks behind
+1. **Prepare the new host** as ["Requirements"](install.md#requirements) describes. Its bridges need the same names as on the old host, and the same networks behind
    them. The host must not have an address on the WAN bridge: the install script would stop then, but a move does not check it. In
    setup 4, if a host has a network card of its own on the modem's VLAN, that card needs the same name on both hosts.
 2. **Copy the file that keeps the host's own IPv6 off the WAN,** if the old host has it:

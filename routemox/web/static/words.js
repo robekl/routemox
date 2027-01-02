@@ -19,7 +19,7 @@ export const PAGES = {
     more: ["Kea assigns the addresses (DHCP). Networks are isolated unless you allow access. The firewall is stateful, so allowing one direction is usually enough.",
       "Each network is a VLAN. Your switch and Wi-Fi access points must carry the same VLAN IDs."] },
   ports: { name: "Port forwards", about: "Forwards ports from the internet to chosen devices.",
-    more: ["New connections from the internet are blocked, unless a port forward or an automatic port mapping lets them in. Replies to connections from inside always get through. Open only what you need, and keep those devices updated.",
+    more: ["New connections from the internet are blocked, unless a port forward or an automatic port mapping lets them in. Replies to connections from inside always get through. Open only what is useful to you, and keep those devices updated.",
       "Automatic port mapping lets the devices you choose open ports for themselves with NAT-PMP or PCP, such as a game console."] },
   services: { name: "DNS, NTP, email", about: "Sets upstream DNS and NTP servers, ad blocking, the outgoing mail relay, and email alerts.",
     more: ["Both routers serve DNS (Unbound) and NTP (chrony) to every network. Upstream DNS uses DNS over TLS.",

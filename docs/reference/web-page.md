@@ -70,7 +70,7 @@ Off after install. Each person can turn it on for their own account, on the page
 - **If somebody lost the app and the recovery codes,** an admin can turn it off for them on the page. On the active router,
   `routemox account NAME --no-code` does the same.
 - **Passkeys** will be supported in a future version. A passkey belongs to a domain name, not to an IP address (W3C Web Authentication), so
-  you will need to open the page by its name to use one.
+  a passkey will work only on the page opened by its name.
 
 What it does not cover:
 

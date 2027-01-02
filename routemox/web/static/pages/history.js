@@ -79,7 +79,7 @@ export async function history(place, state) {
   // the question already shows what would change. If the router does not say it, the question comes all the same
   const about = async (action, id) => { const found = await request(action, { number: id, version, preview: true }); return found?.ok ? [h("details", { class: "more" }, h("summary", {}, "Preview"), shown(found.ok, defaults))] : []; };
   const undo = async ({ number, id }) => { if (await ask(`Undo change ${number}?`, [`Later changes stay. You then have ${FACTS.confirm_minutes} minutes to check and keep it.`, ...await about("undo", id)], "Undo")) await act("undo", { number: id, version }); };
-  const back = async ({ number, id }) => { if (await ask(`Go back to version ${number}?`, ["All settings become what they were after that change. SSH keys stay as they are now, but if SSH was not set up then, it is off afterward, and you have to set it up again. Nothing else is lost: this is a new change that you can undo.", ...await about("back", id)], "Go back")) await act("back", { number: id, version }); };
+  const back = async ({ number, id }) => { if (await ask(`Go back to version ${number}?`, ["All settings become what they were after that change. SSH keys stay as they are now, but if SSH was not set up then, it is off afterward, until you set it up again. Nothing else is lost: this is a new change that you can undo.", ...await about("back", id)], "Go back")) await act("back", { number: id, version }); };
   const save = async () => {
     const answer = await request("backup");
     if (!answer?.ok) { if (answer) await ask("That was not possible", [answer.refused[0].text], "OK"); return; }

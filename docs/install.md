@@ -12,7 +12,7 @@ check at the end. It tells you when to come back here.
 
 ![The four setups: one router; two routers on one host; two hosts with a small switch between them and the modem; two hosts with a managed switch.](images/setups.png)
 
-| Setup | You need | Keeps working through |
+| Setup | Requires | Keeps working through |
 |---|---|---|
 | 1. One router | One host with two network ports | Nothing: no failover |
 | 2. Two routers on one host | One host with two network ports | Router updates, a crashed router |
@@ -25,7 +25,7 @@ The modem, the switch and the provider can still fail in every setup. You can st
 later. Router A then restarts once: for about <!-- restart -->10 seconds there is no internet access, no DNS, no DHCP and no
 traffic between your networks. Devices keep their addresses.
 
-## What you need
+## Requirements
 
 **In your home:**
 
@@ -111,7 +111,7 @@ host's key.
    | The addresses of router A and router B | `.2` and `.3`, or two others that no device has. You can change them later |
    | For each router: container number, storage, bridges | Suggested from what the host has. If the WAN bridge is VLAN-aware, the script also asks for the VLAN ID of the WAN: the modem's VLAN, or `-` if the bridge is only for the modem |
    | A temporary connection for downloads | Where the new router gets its packages from: the bridge your old router is on. It is removed afterward |
-   | The sync link between the routers | For two routers on one host, a bridge without a port, which the script suggests if there is one. Otherwise a bridge and an unused VLAN ID. That suggestion is right if your switch keeps that VLAN away from all other ports; see "What you need" |
+   | The sync link between the routers | For two routers on one host, a bridge without a port, which the script suggests if there is one. Otherwise a bridge and an unused VLAN ID. That suggestion is right if your switch keeps that VLAN away from all other ports; see "Requirements" |
    | The WAN MAC address | A new one, or your old router's. Some providers are locked to a known MAC |
    | A static public IP | Only if your provider assigned you one |
 
@@ -123,7 +123,7 @@ Your home network works as before, through your old router.
 
 ## Connect
 
-1. If your old router's address does not end in `.1`, change the gateway and DNS server of the Proxmox hosts now. "What you need"
+1. If your old router's address does not end in `.1`, change the gateway and DNS server of the Proxmox hosts now. "Requirements"
    explains why.
 2. On the Proxmox host, while the old router is still on:
 
@@ -147,7 +147,7 @@ Your home network works as before, through your old router.
 **To go back to your old router:** if you changed something on it, such as its address, [Coming from another router](switching.md) says how to
 undo that.
 
-1. Run `./install disconnect`, with `--host ADDRESS` if you needed that to connect. Otherwise router B stays connected,
+1. Run `./install disconnect`, with `--host ADDRESS` if `connect` needed it too. Otherwise router B stays connected,
    and two routers are in each other's way.
    In a cluster of two Proxmox hosts with one of them off, run `pvecm expected 1` first, or Proxmox changes no container.
 2. Plug the modem back into the old router and turn it on. Restart the modem if the old router gets no internet access.
@@ -175,7 +175,7 @@ On the web page:
 
 ## Add the second router later
 
-1. **Prepare the host for router B** as "What you need" describes.
+1. **Prepare the host for router B** as "Requirements" describes.
    - Setup 2: router B goes on the host you have.
    - Setups 3 and 4: connect the modem and the WAN port of the first host to the switch, and make the bridges on the second
      host. Router A keeps its WAN bridge. In setup 4, the switch port for the WAN port of the first host must therefore be an

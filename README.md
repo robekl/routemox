@@ -28,7 +28,7 @@ stops.**
   capable [EdgeRouter](https://help.uisp.com/hc/en-us/articles/22591077433879-EdgeRouter-Hardware-Offloading), QoS cannot be offloaded either
   (both read in December 2026).
 - **No extra computer:** it runs beside your other containers and virtual machines, on a Proxmox host that you already have. The host needs
-  a spare network port, or you need a managed switch.
+  a spare network port, or a managed switch is required.
 - **One internet connection is enough:** the two routers take turns with it and use the same public IP address.
 - **You can work on a Proxmox host in the daytime:** with the routers on two hosts, start maintenance mode for the router on that host. The
   other router keeps your home online while you update, restart or repair the host. While the host is off, there is
@@ -36,7 +36,7 @@ stops.**
 - **A lost router can be replaced:** the install script makes it again and gives it the settings, accounts and DHCP leases of the other one,
   which restarts once. If you use Tailscale, sign the new router in there.
 - **A mistake in the settings does not lock you out:** a change that nobody confirms within <!-- confirm -->2 minutes is undone by itself.
-- **It belongs to you:** you need no subscription and no account at another company, and the source code is open (MIT). For DNS, you choose
+- **It belongs to you:** it works without a subscription or an account at another company, and the source code is open (MIT). For DNS, you choose
   between Cloudflare, Quad9 and Google.
 
 ## Containers instead of virtual machines
@@ -145,7 +145,7 @@ The pictures show an example installation.
 
 ## Installing
 
-You need a host with Proxmox VE <!-- proxmox -->9 and a spare network port for the modem. With a managed switch, one network
+Routemox requires a host with Proxmox VE <!-- proxmox -->9 and a spare network port for the modem. With a managed switch, one network
 port for each host is enough. If you replace another router, [start here](docs/switching.md). **Read the [install guide](docs/install.md) first:** it explains the four setups and what to
 prepare. Then, as root on the Proxmox host:
 
@@ -162,10 +162,10 @@ cd routemox
 | For everyone | |
 |---|---|
 | [Coming from another router](docs/switching.md) | What to check and write down, which devices keep their address, and the change itself |
-| [Installing](docs/install.md) | What you need, the four setups, step by step, and how to go back |
+| [Installing](docs/install.md) | The requirements, the four setups, step by step, and how to go back |
 | [Tailscale](docs/tailscale.md) | Reaching the routers from anywhere |
 | [Looking after the routers](docs/maintenance.md) | Updating and going back, automatic backup, a lost router, and moving one to another host |
-| [Questions](docs/faq.md) | NAT type, whether you must open ports, automatic port mapping, and why there is no UPnP |
+| [Questions](docs/faq.md) | NAT type, whether ports have to be opened, automatic port mapping, and why there is no UPnP |
 | [Comparison](docs/comparison.md) | Routemox beside OPNsense, pfSense, OpenWrt, UniFi and others |
 
 | For those who want to know more | |

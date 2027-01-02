@@ -4,7 +4,7 @@ With [Tailscale](https://tailscale.com), an excellent service that makes a VPN e
 same after a failover: the web page, and SSH if it is on. Through SSH you also reach the devices in your networks. No port is
 opened to the internet.
 
-You need an account at Tailscale, and Tailscale on the devices that you use on the way. On Linux devices with Tailscale 1.93 or
+This requires an account at Tailscale, and Tailscale on the devices that you use on the way. On Linux devices with Tailscale 1.93 or
 older, also turn on `--accept-routes`. The routers use a
 [Tailscale Service](https://tailscale.com/docs/features/tailscale-services), a name in your account that several devices can
 offer. The name works while MagicDNS is on in your account. In accounts made since October 2022, it is on from the start.
@@ -59,7 +59,7 @@ want that, replace the rule. Tailscale explains how under
   connection as well.
 - **A second installation** of Routemox in the same account needs another name for its service. First use the new name instead of
   `routemox` in the policy file and under Services, then change it under "Advanced options" on the page Access. Do that from one
-  of your own networks: connections through the old name end, and you have to confirm the change.
+  of your own networks: connections through the old name end, and the change waits for your confirmation.
 
 ## If something goes wrong
 

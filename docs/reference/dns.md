@@ -78,7 +78,7 @@ public DNS has your public IP address for it (split-horizon DNS).
 
 - **Choose a subdomain, such as `*.home.example.com`, and not the whole domain.** A local record hides the public records of other types
   for its name, such as MX, TXT, SOA and HTTPS, and a `*.` record also for all names below it. A mail server or certificate client in
-  your networks that needs them has to ask another DNS server. With DNS interception on, you must leave that device out.
+  your networks that needs them has to ask another DNS server. With DNS interception on, leave that device out.
 - **Wildcards:** `*.home.example.com` covers `home.example.com` and every name below it, for example for a reverse proxy. A record with a
   longer name wins over it. Below that longer name, no name exists unless its record begins with `*.` too.
 - **IPv4 and IPv6:** a name can have one address of each kind. If it has only one, the router answers that there is none of the other

@@ -41,6 +41,7 @@ This applies to every text: the web page, the install script, messages, document
   text names the program, the protocol or the list (CAKE, Postfix, NAT-PMP, OISD small), then what it does and when to change it.
 - **Say how it is and why, not how it came about.** Leave out who approved, decided or tried something, and what it was before.
 - **Speak well of other people's work.** A document that names outside projects, products or tools says something kind and true about them: at the first mention, or in one sentence for a whole group. A limit is stated as a fact, and never as a fault.
+- **Describe the thing, not what the reader needs:** "Routemox requires a managed switch", and not "you need", "you must" or "you have to". Steps in a guide say what to do: "Restart the modem."
 - **The name is Routemox**, with one capital, as Proxmox writes its own. Folders, commands and services: `routemox`.
 - **Say exactly what is meant,** so that nobody has to look back or guess. A number has its unit ("less than 10 seconds", not "less than 10"). A table row, a list item and
   a section can be understood without the one before. Name the thing again instead of writing "the same", "as above" or "here
@@ -101,7 +102,7 @@ then. It gives no date. What is not planned is not promised.
 
 ## Setting up
 
-You need Python 3.13 (Debian 13's version), [uv](https://docs.astral.sh/uv/), Node.js for the page's tests, and `make`. The
+Development requires Python 3.13 (Debian 13's version), [uv](https://docs.astral.sh/uv/), Node.js for the page's tests, and `make`. The
 tests use the same versions of the Python packages as Debian 13.
 
 ```sh

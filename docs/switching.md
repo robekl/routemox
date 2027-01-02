@@ -16,14 +16,14 @@ go back to it afterward.
 | A mesh Wi-Fi system that is also your router | Set the mesh system to access point mode, which its makers often call bridge mode, see "Keep the old router for Wi-Fi". Several Google Nest Wifi or Google Wifi devices together do not have that mode, see ["Before you choose access point mode"](#before-you-choose-access-point-mode) |
 | A router from your provider that also does your telephone or TV | Ask the provider what works in bridge mode, see ["Telephone and TV of your provider"](#telephone-and-tv-of-your-provider). If in doubt, let your provider's router stay a router |
 | A router in a virtual machine on this Proxmox host | See "The old router is a virtual machine" |
-| Only one network port in the Proxmox host | You need a managed switch, see "What you need" in the [install guide](install.md#what-you-need) |
+| Only one network port in the Proxmox host | A managed switch is required, see "Requirements" in the [install guide](install.md#requirements) |
 
 **Change nothing yet.** Each of these sections says what to do when you change over. Until then, the old router stays as it is, because the
 installation needs its internet access.
 
 ## 2. Write down what the old router does
 
-Take screenshots of its pages, and save its settings to a file if it can do that. You need:
+Take screenshots of its pages, and save its settings to a file if it can do that. These are useful later:
 
 - **The internet connection:** DHCP (often called "automatic" or "dynamic"), or a static address with its gateway.
 - **Its own address in your network,** such as `192.168.1.1`, and its DHCP range.
@@ -102,7 +102,7 @@ yours:
 - **The page "Devices"** lists your printer, servers and cameras with the addresses you chose.
 - **A port forward** works from outside, for example from a phone with mobile data.
 
-**If you need fixed public IPv6 addresses,** see [IPv6 addresses after the change](#ipv6-addresses-after-the-change). Most people do not.
+**For fixed public IPv6 addresses,** see [IPv6 addresses after the change](#ipv6-addresses-after-the-change). Most homes do well without them.
 
 **If something important does not work,** go back and look for the reason in peace: do what "To go back to your old router" says under
 [Connect](install.md#connect), and undo what you changed on the old router. Each section below says how.
@@ -133,7 +133,7 @@ Routemox replaces only the router. The old one can stay as access point and swit
 ### Before you choose access point mode
 
 - **The separate guest Wi-Fi may be gone.** In this mode, many of [Netgear's popular routers](https://kb.netgear.com/26765) (January 2027), for example, have no guest network, and other makers' devices may put guests into the same network as
-  everybody else. Look up what the maker says. For guests in a network of their own, you need an access point that can put each Wi-Fi name into a VLAN.
+  everybody else. Look up what the maker says. Guests in a network of their own require an access point that can put each Wi-Fi name into a VLAN.
 - **Google Nest Wifi and Google Wifi,** two popular systems that are easy to set up, have this mode only with a single device: "If you want to create a mesh network with multiple
   devices, your router or primary Wifi point cannot be in bridge mode" ([Google](https://support.google.com/googlehome/answer/6240987), January 2027). With several, use only one of them, get other access
   points, or leave them a router behind Routemox. Their devices then share one address, so Routemox sees them as a single device, and port forwards need an entry on both.
@@ -161,8 +161,8 @@ reach its page, reset it to factory settings and load the settings that you save
 
 ## Your provider's router has a bridge mode
 
-In bridge mode, sometimes called modem mode, your provider's router is only a modem. Its Wi-Fi and most of its network ports usually stop working then, so you need an
-access point and a switch of your own.
+In bridge mode, sometimes called modem mode, your provider's router is only a modem. Its Wi-Fi and most of its network ports usually stop working then. An
+access point and a switch of your own take their place.
 
 1. **Before you change over,** find out how to turn bridge mode on, and how to turn bridge mode off again without internet access.
 2. **When you change over,** turn bridge mode on and unplug every cable from your provider's router. Then connect only one cable: from the port that the provider names for bridge mode

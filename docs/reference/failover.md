@@ -202,7 +202,7 @@ while the other router runs. Setting the clock of a host changes nothing about t
 **Only the two routers may be on the sync link.** SSH is encrypted and checks who is there. The copies of leases and connection states are not,
 so whoever can send in the sync VLAN can change leases, or bring in connection states that count after a failover. While one router is off, they
 can also pose as that router.
-["What you need"](../install.md#what-you-need) says how to keep others out.
+["Requirements"](../install.md#requirements) says how to keep others out.
 
 **The two routers trust each other completely.** Whoever controls one router can read the other router's certificate key, SSH host key, email
 login and accounts, replace the accounts, and change the settings.

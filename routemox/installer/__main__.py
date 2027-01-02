@@ -2,7 +2,7 @@
 
 ./install                  ask, show what will happen, and install after a yes
 ./install --dry-run        ask, then only list every command
-./install connect          connect the WAN and the internal networks. It says when to turn the old router off
+./install connect          connect the WAN and the internal networks. It says when to turn the existing router off
 ./install disconnect       disconnect them again
 ./install update           give running routers this version, one after the other
 ./install back             give them back the version that they had before the last update
@@ -67,13 +67,13 @@ WORDS = {  # what each problem means
     "internet-port-without-link": "{} has no network port with a cable in it",
     "host-has-router-address": "the routers need this address, but a host has it: {}. Give the host another one. If it "
     "is not the gateway's, you can also choose another one for the router",
-    "guest-has-router-address": "the routers need this address: {}. If it is your old router, turn it off first. "
-    "Otherwise give it another one, or choose another one for the router",
+    "guest-has-router-address": "the routers need this address: {}. If it is the router that Routemox "
+    "replaces, turn it off first. Otherwise give it another one, or choose another one for the router",
     "device-has-address": "a device has this address already: {}. Give that device another one, or turn it off if you "
     "no longer need it. If it is not the gateway's address, you can also choose another one for the router",
-    "old-router-on": "something still has the gateway's address: {}. If it is your old router, turn it off or unplug "
-    "it, and run this again. If it is an access point now and gets its address automatically, plug it in again "
-    "afterward. Otherwise give it another address first",
+    "existing-router-on": "something still has the gateway's address: {}. If it is your existing router, turn it off "
+    "or unplug it, and run this again. If it is an access point now and gets its address automatically, plug it in "
+    "again afterward. Otherwise give it another address first",
     "in-the-way": "a device has this address now: {}. Turn it off or unplug it, and run this again. Turn it on again "
     "afterward, and it gets another address, unless the address is set on the device itself",
     "no-such-file": "this file cannot be read",
@@ -87,8 +87,8 @@ WORDS = {  # what each problem means
     "other-modem": "its WAN has another VLAN ID than that of the first router, but both need the same modem",
     "other-gateway": "its gateway is {}. Change it in Proxmox under Network just before you connect, or this host "
     "loses internet access",
-    "other-network": "this host is in {}, which Routemox will not serve. If your old router is its gateway, this host "
-    "loses internet access. In that case, give the host an address in one of Routemox's networks",
+    "other-network": "this host is in {}, which Routemox will not serve. If your existing router is its gateway, this "
+    "host loses internet access. In that case, give the host an address in one of Routemox's networks",
     "other-vlan": "{}. Give both the same, or the host may lose internet access",
     "host-in-range": "a host has an address in the DHCP range, so a device could get the same: {}",
     "vlan-is-untagged": "VLAN 1 on {} is everything untagged. Use another ID",
@@ -105,7 +105,7 @@ WORDS = {  # what each problem means
     "unfinished": "its installation was cut off. Remove it and start over: {}",
     "same-router": "more than one says it is router {}. If one is a copy, say which to use with --container",
     "other-not-found": "the other router was not found. If its host is not in this cluster, add --host ADDRESS",
-    "other-stays": "the other router was not found, so it stays connected and gets in the way of your old router. "
+    "other-stays": "the other router was not found, so it stays connected and gets in the way of your existing router. "
     "If its host is not in this cluster, add --host ADDRESS",
     "other-needed": "the other router was not found, and both must run. For a host outside this cluster, add --host. "
     "If the other router is off, add --alone: then only this one changes",
@@ -114,7 +114,7 @@ WORDS = {  # what each problem means
     "this cluster, add --host",
     "host-silent": "this host does not answer",
     "no-dns": "it cannot look up deb.debian.org, so nothing can be downloaded. Under System, DNS in Proxmox, enter a "
-    "DNS server that answers, such as the address of your old router",
+    "DNS server that answers, such as the address of your existing router",
     "no-debian": "it cannot connect to deb.debian.org. If the new container cannot either, the installation stops "
     "halfway",
     "no-quorum": "its Proxmox cluster has no quorum, so Proxmox starts no container. Start the other hosts. If they "
@@ -128,7 +128,8 @@ WORDS = {  # what each problem means
     "no-internet": "it has no internet access now, so nobody can tell whether the new version has it",
     "proxmox-firewall": "Proxmox's own firewall is on for these network cards: {}. If it is also on for the datacenter "
     "and the container, it blocks the router. Turn it off: in Proxmox, open the container, Network, the card, Firewall",
-    "also-on-internet": "{} uses the same internet connection. If it is your old router, turn it off first",
+    "also-on-internet": "{} uses the same internet connection. If it is the router that Routemox replaces, turn it off "
+    "first",
 }
 
 
@@ -322,8 +323,8 @@ def needed(site, letters):
 
 
 def with_addresses(hosts, looked):
-    """{address: MAC address} in the network of this host, if these routers will serve it. Not those that the old router
-    answers for: it may do so for others too."""
+    """{address: MAC address} in the network of this host, if these routers will serve it. Not those that the existing
+    router answers for: it may do so for others too."""
     way_out = hosts.facts[hosts.here]["way_out"] or {}
     try:
         networks = {str(n.subnet) for n in settings.check(looked[0].site).networks.values()}
@@ -337,13 +338,13 @@ def with_addresses(hosts, looked):
 
 
 def in_the_way(answers, facts, here):
-    """Devices with an address of the new routers. The old router may have the gateway's, because it will be off."""
+    """Devices with an address of the new routers. The existing router may have the gateway's: it will be off."""
     way_out = facts[here]["way_out"] or {}
     try:
         own, gateways = needed(answers.site, [p.router for p in answers.places if p.router not in answers.existing])
     except settings.SettingsError:
         return []  # said already
-    guests = plan.addresses_of_guests(facts)  # said already, and may be the old router
+    guests = plan.addresses_of_guests(facts)  # said already, and may be the existing router
     if not answers.existing:
         own |= {a: "gateway" for a in gateways if a != way_out.get("gateway")}
     return around.in_the_way(way_out, {a: whose for a, whose in own.items() if a not in guests})
@@ -424,7 +425,10 @@ def install(args, hosts, questions):
     print(f"\nInstalled, and not connected yet. {before}: {command}")
     if not in_use:  # the guide on the internet cannot be opened then
         back = shlex.join(connect_command(answers, hosts, "disconnect"))
-        print(f"To go back to your old router later: run {back}, plug the modem into the old router, and turn it on.")
+        print(
+            f"To go back to your existing router later: run {back}, plug the modem into the existing router, and turn "
+            "the existing router on."
+        )
         print(
             f"The guide is in this folder too, for when there is no internet access: {plan.SOURCE / 'docs/install.md'}"
         )
@@ -452,7 +456,7 @@ def find(args, hosts):
 
 def switch(args, hosts, questions, connected):
     silent = [plan.Problem(name, "host-silent", stops=connected) for name in find(args, hosts)]
-    # going back to the old router must always be possible, also when one of the hosts is off
+    # going back to the existing router must always be possible, also when one of the hosts is off
     if stop_for(silent + plan.without_quorum(hosts.facts, stops=connected)):
         return 1
     if len(plan.routers(hosts.facts, args.container)) > 2:
@@ -481,7 +485,7 @@ def switch(args, hosts, questions, connected):
         list_commands([*plan.keep_leases(hosts.facts, there, args.container), *steps])
         return 0
     if first and not args.yes:
-        print("Now turn off your old router, or disconnect it, and connect the modem to the WAN port.")
+        print("Now turn off your existing router, or disconnect it, and connect the modem to the WAN port.")
         if not questions.yes("Is that done?"):
             return 1
     if connected and stop_for(still_there(hosts, looked, first)):
@@ -501,15 +505,15 @@ def switch(args, hosts, questions, connected):
 
 
 def still_there(hosts, looked, first):
-    """Devices with an address of the routers that are about to be connected, such as the old router or a lost one that
-    is back. first: none of ours works yet, so nobody may have the gateway's address."""
+    """Devices with an address of the routers that are about to be connected, such as the existing router or a lost
+    one that is back. first: none of ours works yet, so nobody may have the gateway's address."""
     new = [r for r in looked if not r.connected]
     if not new:
         return []
     own, gateways = needed(new[0].site, [r.router for r in new])
     own |= dict.fromkeys(gateways if first else (), "gateway")
     found = around.in_the_way(hosts.facts[hosts.here]["way_out"], own)
-    return [replace(p, code="old-router-on" if p.where == "gateway" else "in-the-way") for p in found]
+    return [replace(p, code="existing-router-on" if p.where == "gateway" else "in-the-way") for p in found]
 
 
 RESULTS = {
@@ -686,8 +690,8 @@ COMMANDS = ("install", "connect", "disconnect", "update", "back", "devices")
 
 
 def lock(args):
-    """The hosts, with nobody else changing them. Going back to the old router must always be possible, so there someone
-    who left another ./install at a question is only pointed out."""
+    """The hosts, with nobody else changing them. Going back to the existing router must always be possible, so
+    there someone who left another ./install at a question is only pointed out."""
     if args.dry_run or args.command == "devices":
         return Hosts()
     try:
@@ -726,7 +730,7 @@ def main(argv=None):
     if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:  # in the background of a script. Then the steps would ignore
         signal.signal(signal.SIGINT, lambda *_: None)  # it too, and `Hosts.stop` could not end them (execve(2))
     try:
-        if args.command in ("install", "update"):  # going back to the old router must always be possible
+        if args.command in ("install", "update"):  # going back to the existing router must always be possible
             update.here()
     except (OSError, ValueError):
         print("FAILED the file VERSION is missing or damaged. Run: git checkout VERSION")

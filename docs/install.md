@@ -1,9 +1,9 @@
 # Installing Routemox
 
 One script, run as root on a Proxmox host. It looks at the host, asks a few questions with suggested answers, shows what it
-will make, and starts only after a yes. The new routers stay disconnected until your old router is off.
+will make, and starts only after a yes. The new routers stay disconnected until your existing router is off.
 
-Keep your old router ready until you are sure. The end of "Connect" explains how to go back to it.
+Keep your existing router ready until you are sure. The end of "Connect" explains how to go back to it.
 
 **Do you replace another router?** [Coming from another router](switching.md) leads you through the whole change, from what to write down to what to
 check at the end. It tells you when to come back here.
@@ -30,19 +30,19 @@ traffic between your networks. Devices keep their addresses.
 **In your home:**
 
 - **An internet connection with DHCP or a static IPv4 address.** IPv6 uses DHCPv6 with prefix delegation.
-- **A switch and a Wi-Fi access point.** Routemox replaces only the router. If your old router is also your Wi-Fi or your
-  switch, get an access point or a switch first, or set the old router to access point mode.
+- **A switch and a Wi-Fi access point.** Routemox replaces only the router. If your existing router is also your Wi-Fi or your
+  switch, get an access point or a switch first, or set the existing router to access point mode.
 - **The network your Proxmox hosts are in now.** Use the same one for Routemox, and devices with a static address keep it.
   Devices that use DHCP keep theirs if it is in the DHCP range that you choose: `standard` is `.10` to `.99`, and `large` is `.10` to `.253`. They must be on when you
   run `./install connect`, which asks for the addresses in use in networks of up to <!-- searched -->1,022 devices. Others may get another one. The script can take over devices that should keep their address, see
   [Choose the devices that keep their address](switching.md#3-choose-the-devices-that-keep-their-address).
   Routemox takes `.1`, `.2` and `.3` in it, such as `192.168.1.1` to `192.168.1.3`.
-  - Your old router may have the gateway's address, because it will be off. Nothing else may have one of these three. The script asks in the
+  - Your existing router may have the gateway's address, because it will be off. Nothing else may have one of these three. The script asks in the
     network of the Proxmox host whether a device has one, and stops if so. It cannot find devices that are off: check your access points, storage and
     printers.
   - If another device has `.2` or `.3`, choose other addresses for the two routers when the script asks.
-  - The gateway will be `.1`. If your old router has another address, such as `.254`, change the gateway to `.1` on each
-    Proxmox host, and on every device with a static address. Change the DNS server too where it is the old
+  - The gateway will be `.1`. If your existing router has another address, such as `.254`, change the gateway to `.1` on each
+    Proxmox host, and on every device with a static address. Change the DNS server too where it is the existing
     router's address. Do that just before you connect. The script points out hosts that need it.
     Devices that use DHCP learn the new gateway when they connect to the network again.
 
@@ -70,7 +70,7 @@ traffic between your networks. Devices keep their addresses.
   - Both routers on one host: a bridge of its own without a network port is best. Make it in Proxmox under Network and leave "Bridge ports" empty.
   - Two hosts: only the ports of the two hosts may carry the sync VLAN. Many small switches without settings pass every VLAN to every port.
     Then use a bridge of its own for the sync link, with a cable from host to host.
-- **Internet access during the installation,** through your old router. The packages come from Debian. The host needs a DNS server that answers: check it
+- **Internet access during the installation,** through your existing router. The packages come from Debian. The host needs a DNS server that answers: check it
   with `getent hosts deb.debian.org`, and change it under System, DNS in Proxmox. A host that was installed in another network often still has the
   DNS server of that one.
 
@@ -110,48 +110,48 @@ host's key.
    | The DHCP range | The rest stays free for static addresses |
    | The addresses of router A and router B | `.2` and `.3`, or two others that no device has. You can change them later |
    | For each router: container number, storage, bridges | Suggested from what the host has. If the WAN bridge is VLAN-aware, the script also asks for the VLAN ID of the WAN: the modem's VLAN, or `-` if the bridge is only for the modem |
-   | A temporary connection for downloads | Where the new router gets its packages from: the bridge your old router is on. It is removed afterward |
+   | A temporary connection for downloads | Where the new router gets its packages from: the bridge your existing router is on. It is removed afterward |
    | The sync link between the routers | For two routers on one host, a bridge without a port, which the script suggests if there is one. Otherwise a bridge and an unused VLAN ID. That suggestion is right if your switch keeps that VLAN away from all other ports; see "Requirements" |
-   | The WAN MAC address | A new one, or your old router's. Some providers are locked to a known MAC |
+   | The WAN MAC address | A new one, or your existing router's. Some providers are locked to a known MAC |
    | A static public IP | Only if your provider assigned you one |
 
    Lines that start with `STOP` must be solved first. `NOTE` only points something out.
 
 4. **Write down what it prints at the end:** the address of the web page and a one-time password.
 
-Your home network works as before, through your old router.
+Your home network works as before, through your existing router.
 
 ## Connect
 
-1. If your old router's address does not end in `.1`, change the gateway and DNS server of the Proxmox hosts now. "Requirements"
+1. If your existing router's address does not end in `.1`, change the gateway and DNS server of the Proxmox hosts now. "Requirements"
    explains why.
-2. On the Proxmox host, while the old router is still on:
+2. On the Proxmox host, while the existing router is still on:
 
    ```sh
    ./install connect
    ```
 
    It asks the network which device has which address, so that devices keep theirs, and then waits for you. At its end, the installation printed this command, with
-   `--host ADDRESS` if the second host is not in the same cluster. If your old router is also the switch between you and the host, or between the two hosts, run it on the host's own
+   `--host ADDRESS` if the second host is not in the same cluster. If your existing router is also the switch between you and the host, or between the two hosts, run it on the host's own
    screen or in `tmux` (`apt install tmux`): a connection that breaks ends the script, and a new run no longer finds the devices behind that router.
-3. Turn off your old router, or disconnect it. Connect the modem to the hosts' WAN ports: directly in setups 1 and 2, through the switch in
+3. Turn off your existing router, or disconnect it. Connect the modem to the hosts' WAN ports: directly in setups 1 and 2, through the switch in
    setups 3 and 4.
-4. Answer `y`. The script connects the routers. It stops if something still has the gateway's address, such as an old router that is on or has become an access
+4. Answer `y`. The script connects the routers. It stops if something still has the gateway's address, such as an existing router that is on or has become an access
    point. Then run it again. Restart the modem if the router gets no internet access: some modems only serve the first device they see.
-5. If your old router's address did not end in `.1`, reconnect every device that uses DHCP: turn its Wi-Fi off and on, or
-   unplug its network cable for a moment. Until then, it looks for the gateway at the old address and has no internet access.
+5. If your existing router's address did not end in `.1`, reconnect every device that uses DHCP: turn its Wi-Fi off and on, or
+   unplug its network cable for a moment. Until then, it looks for the gateway at the previous address and has no internet access.
 6. Open the web page, such as `https://192.168.1.1` or `https://routemox.home.arpa`, from your first network. Your browser warns about the self-signed
    certificate. You can upload your own later.
 7. Sign in as `admin` with the one-time password, and choose your own.
 
-**To go back to your old router:** if you changed something on it, such as its address, [Coming from another router](switching.md) says how to
+**To go back to your existing router:** if you changed something on it, such as its address, [Coming from another router](switching.md) says how to
 undo that.
 
 1. Run `./install disconnect`, with `--host ADDRESS` if `connect` needed it too. Otherwise router B stays connected,
    and two routers are in each other's way.
    In a cluster of two Proxmox hosts with one of them off, run `pvecm expected 1` first, or Proxmox changes no container.
-2. Plug the modem back into the old router and turn it on. Restart the modem if the old router gets no internet access.
-3. If you changed the gateway or the DNS server of Proxmox hosts and other devices to `.1`, change them back to the old
+2. Plug the modem back into the existing router and turn it on. Restart the modem if the existing router gets no internet access.
+3. If you changed the gateway or the DNS server of Proxmox hosts and other devices to `.1`, change them back to the existing
    router's address, and reconnect the devices that use DHCP.
 
 ## Afterward
@@ -213,7 +213,7 @@ Besides the containers:
 
 ## Remove Routemox
 
-1. Go back to your old router, as "Connect" describes.
+1. Go back to the router that you had before Routemox, as "Connect" describes.
 2. On each host, remove the router's container with `pct destroy NUMBER --force`, and delete
    `/etc/sysctl.d/60-routemox-BRIDGE.conf`. From its next restart on, the host uses IPv6 on the WAN bridge again.
 3. If you used Tailscale, remove the routers under Machines in its admin console.

@@ -381,7 +381,7 @@ def test_a_second_router_that_the_first_one_does_not_know_is_noticed(letters, ro
         ("xy", {101}, (0, 5), [("r100", "half-pair")]),  # router a is being made again
         ("xy", {100}, (5, 0), [("r101", "half-pair")]),
         ("xx", {101}, (0, 5), []),  # it was finished, and is not connected yet
-        ("xy", {}, (0, 5), [("r100", "half-pair")]),  # the old router is in use meanwhile
+        ("xy", {}, (0, 5), [("r100", "half-pair")]),  # the existing router is in use meanwhile
         ("xy", {100, 101}, (5, 0), [("r101", "half-pair")]),
         ("xy", {100, 101}, (5, 5), [("routers", "other-key")]),  # nobody can say which one is new
         ("xy", {}, (0, 0), [("routers", "other-key")]),
@@ -450,7 +450,7 @@ def test_whoever_changes_something_does_it_alone(monkeypatch, command, words):
 
     monkeypatch.setattr(installer, "Hosts", hosts)
     assert installer.main([command, *words]) == 1
-    # going back to the old router is possible all the same
+    # going back to the existing router is possible all the same
     assert asked == ([False] if words or command == "devices" else [True, False] if command == "disconnect" else [True])
 
 
@@ -1656,7 +1656,7 @@ def test_only_a_network_that_the_routers_serve_is_searched_and_the_old_router_is
 
 @pytest.mark.parametrize("link_down, asked", [(True, 2), (False, 0)])
 def test_the_first_connection_asks_which_addresses_are_in_use(monkeypatch, link_down, asked):
-    """Before and after the old router is off. Later, the routers know that themselves."""
+    """Before and after the existing router is off. Later, the routers know that themselves."""
     times, carried = [], []
     one = {"192.168.1.77": "00:00:5e:00:53:02"}
     two = {"192.168.1.78": "00:00:5e:00:53:03"}

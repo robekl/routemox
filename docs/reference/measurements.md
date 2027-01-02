@@ -122,7 +122,7 @@ Two hosts (`lab/update.py`). The last column is from the same tests by hand with
 |---|---|---|---|
 | Works | the update took 91 s | 0.9 s and 3.3 s | 10 s |
 | Cannot read the settings | refused before anything changed | none | |
-| Has a service that keeps crashing | the router went back to its old version | none | |
+| Has a service that keeps crashing | the router went back to the version that it had | none | |
 | Gets no internet access | the active role went back, then the version | 38 s and 39 s | 67 s |
 | Works, but the install script was killed halfway | the updated router went back by itself | 0.9 s and 3.4 s | |
 | Gets no internet access, and the install script was killed | the router went back by itself | | 83 s, with 60 s instead of 10 minutes until it goes back |

@@ -153,8 +153,8 @@ prepare. Then, as root on the Proxmox host:
 git clone --branch 13.3 https://github.com/robekl/routemox
 cd routemox
 ./install --dry-run   # asks its questions and only lists what it would do
-./install             # installs after a yes. Your old router keeps working
-./install connect     # changes over, and says when to turn your old router off
+./install             # installs after a yes. Your existing router keeps working
+./install connect     # changes over, and says when to turn your existing router off
 ```
 
 ## Documentation

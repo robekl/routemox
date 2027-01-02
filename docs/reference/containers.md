@@ -67,7 +67,7 @@ Proxmox host and needs only the Python that every Proxmox host has. It:
 
 - **It stops before the yes** if a bridge or the storage is missing, if the WAN is not separate from your networks, or if a Proxmox host has
   an address on the WAN bridge, or the address of the gateway or of a router. A guest with one of these addresses, or on the WAN bridge, may
-  be your old router, so the script only points it out.
+  be your existing router, so the script only points it out.
 - **Other devices:** the script asks by ARP whether a device has one of the addresses that the new routers need, before the yes and again
   before it connects them. Then nothing may have the gateway's address either. It cannot find a device that is off, or one in a network in
   which the host has no address.
@@ -80,7 +80,7 @@ Proxmox host and needs only the Python that every Proxmox host has. It:
   crashes, the other host lets go after a minute. After Ctrl+C, a step that turns a router off and on again still runs to its end.
 
 `./install disconnect` only points out a missing quorum or another `./install` and tries each router all the same, because going back to the
-old router must always be possible. Without quorum, it can only disconnect a router on a host outside that cluster.
+existing router must always be possible. Without quorum, it can only disconnect a router on a host outside that cluster.
 
 ### What it changes for the host and your networks
 
@@ -92,7 +92,7 @@ old router must always be possible. Without quorum, it can only disconnect a rou
 ### Connecting
 
 The network cards `wan` and `inside` of a new router start disconnected. On a network in use, the router would otherwise claim the gateway
-address and answer DHCP requests next to the router that is already there. `./install connect` connects them when your old router
+address and answer DHCP requests next to the router that is already there. `./install connect` connects them when your existing router
 is off, and `./install disconnect` disconnects them again.
 
 - The script turns each router off while it connects it, because Kea only listens on network cards that were up when it started.
@@ -128,28 +128,28 @@ asks you whether the other router is gone for good.
 ### Devices keep their addresses
 
 Kea refuses an address that it does not know (it is `authoritative`), and it could give one that is in use to somebody else, because a device that answers no ping looks as if
-it were not there. So `./install connect` asks by ARP which device has which address, before and after the old router is off, and gives the routers a lease for each while they
+it were not there. So `./install connect` asks by ARP which device has which address, before and after the existing router is off, and gives the routers a lease for each while they
 are still disconnected (`routemox keep-leases`).
 
-- **These leases last a week,** because devices do not notice the change: they renew only after half of the time that the old router gave them. From then on, the lease
+- **These leases last a week,** because devices do not notice the change: they renew only after half of the time that the existing router gave them. From then on, the lease
   time of the network counts. Until then, a device that left is still listed as here.
 - **A device that answers for two to four addresses** gets none of them, and nobody else does: a media player, for example, answers for a computer that sleeps. Such a device
   gets another address when it asks the next time. **If it answers for more,** these addresses are left out, and the script says so.
-- **Left out** are the addresses that the old router answers for, those outside the DHCP range, and those with a reservation. Networks larger than a /22 are not asked.
+- **Left out** are the addresses that the existing router answers for, those outside the DHCP range, and those with a reservation. Networks larger than a /22 are not asked.
 
 ## Updating Routemox
 
 [`maintenance.md`](../maintenance.md) says how to update Routemox and when that is refused; this section explains how an update works.
 `./install update` updates Routemox only; Debian's packages update themselves.
 
-1. The install script copies the new version next to the old one on both routers, installs packages that are missing, and asks the new
-   version whether it understands the settings. If anything fails here, both routers go on with the old version.
+1. The install script copies the new version next to the one in use on both routers, installs packages that are missing, and asks the new
+   version whether it understands the settings. If anything fails here, both routers go on with the version in use.
 2. The idle router switches to the new version and restarts. Its services must run for 8 seconds without a break.
 3. The active router hands over, with the same checks as for a handover by hand. If it had internet access before, and the updated router
    does not get it within 30 seconds, the active role goes back.
 4. The router that was active before switches to the new version and restarts. In the end, the router that was updated first is active.
 
-- **If anything fails on a router,** that router gets its old version back and restarts. In a pair, the other router does the work meanwhile.
+- **If anything fails on a router,** that router gets back the version that it had, and restarts. In a pair, the other router does the work meanwhile.
   If a single router gets no internet access with the new version, internet access is interrupted for about a minute.
 - **On trial:** a router keeps a new version only once the install script says that it works. If the script is cut off, the router goes back
   by itself <!-- trial -->10 minutes after it started with the new version, and restarts (`routemox-guard.service`).

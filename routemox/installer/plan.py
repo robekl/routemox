@@ -155,7 +155,7 @@ def addresses_of_guests(facts):
 
 def in_use(site, facts):
     """Addresses the inside networks need and something else has. A host stops the installation, because it could
-    become unreachable. A guest may be the old router, which is turned off before connecting."""
+    become unreachable. A guest may be the existing router, which is turned off before connecting."""
     hosts = {a: node for f in facts.values() for node, a in f["cluster"].items()}
     hosts |= {a: f["node"] for f in facts.values() for own in f["addresses"].values() for a in own}
     guests, out = addresses_of_guests(facts), []
@@ -173,7 +173,7 @@ def in_use(site, facts):
 
 
 def cut_off(site, facts):
-    """Hosts that lose internet access once the old router is off: Routemox will not be where they look for it."""
+    """Hosts that lose internet access once the existing router is off: Routemox will not be where they look for it."""
     out = []
     for host, now in ((host, f["way_out"]) for host, f in facts.items() if f["way_out"]):
 
@@ -713,7 +713,7 @@ def one_missing(facts, only=(), code="other-not-found"):
 
 
 def in_use_already(facts, only=()):
-    """One of our routers is connected, so there is no old router any more."""
+    """One of our routers is connected, so the router that was there before is off."""
     return any("link_down" not in card(g["cards"][CARDS[INSIDE]]) for _, g in routers(facts, only))
 
 

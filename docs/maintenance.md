@@ -150,7 +150,7 @@ make the other router active with "Hand over", and then treat this one as lost.
    - **Its host works:** `pct destroy NUMBER --force` on that host.
    - **Its host is gone, and was in the same Proxmox cluster:** delete `/etc/pve/nodes/OLDHOST/lxc/NUMBER.conf` on another host.
    - **Its host is gone, and was not in the same cluster:** there is nothing to remove now. But if you ever repair that host, start it
-     without its network cables and remove the old router before you connect them. Otherwise two routers have the same addresses.
+     without its network cables and remove the router on it before you connect them. Otherwise two routers have the same addresses.
 3. **Prepare the host for the new router** as ["Requirements"](install.md#requirements) describes.
 4. **Run `./install`** on the host with the router that is left. The script asks whether the other router is gone for good. Answer yes.
    The new router downloads its packages through the one that is left, which then restarts once: for about
@@ -160,10 +160,10 @@ make the other router active with "Hand over", and then treat this one as lost.
 6. **Look at the overview:** both routers should say that every service works.
 
 The new router gets the settings, their history, the accounts, the certificate and the passwords from the other one. Only Tailscale needs
-you: remove the old router under Machines in Tailscale's admin console, and sign the new one in on the page "Access".
+you: remove the lost router under Machines in Tailscale's admin console, and sign the new one in on the page "Access".
 
 **If somebody else may have the lost router's disk,** for example because its host was stolen, replace the secrets that were on it.
-Begin with Tailscale: until you remove the old router there, it can still take connections in the name of your routers.
+Begin with Tailscale: until you remove the lost router there, it can still take connections in the name of your routers.
 
 - **Passwords of the web page:** everybody chooses a new one on the page "Access". Anyone who uses two-factor sign-in turns it off and on
   again, which makes a new key for the app.
@@ -172,14 +172,14 @@ Begin with Tailscale: until you remove the old router there, it can still take c
 - **The routers' own keys** are the same on both routers, and the page cannot replace them: those for SSH, WireGuard, the automatic backup
   and the built-in certificate, and the certificate from Let's Encrypt with its key. A new pair makes new ones:
   1. On the page "History", download a backup of the settings. The new installation needs internet access that does not come from these
-     routers, for example from your old router: connect it as "To go back to your old router"
+     routers, for example from the router that you had before Routemox: connect it as "To go back to your existing router"
      under [Connect](install.md#connect) says. Then remove both routers and
      install again.
   2. On the new pair, save the logins that the backup needs, if you use them: the provider and password for email, the DNS provider and its
      token, and your own certificate. Without them the page refuses the backup.
   3. Restore the backup on the page "History".
   4. Turn on SSH again with your keys and networks, and add each WireGuard device again. Put the new line into `authorized_keys` on the
-     machine with your backups. If you use Tailscale, remove the other old router there too, and sign both new ones in on the page
+     machine with your backups. If you use Tailscale, remove the other router of the first pair there too, and sign both new ones in on the page
      "Access".
 
 ## Move a router to another Proxmox host
@@ -195,17 +195,17 @@ describes. Make router A active with "Hand over", and then make router B again o
 Do not accept that if its bridge has no network port: choose a bridge and VLAN ID that reach both hosts. Devices keep their addresses and
 their gateway.
 
-1. **Prepare the new host** as ["Requirements"](install.md#requirements) describes. Its bridges need the same names as on the old host, and the same networks behind
+1. **Prepare the new host** as ["Requirements"](install.md#requirements) describes. Its bridges need the same names as on the present host, and the same networks behind
    them. The host must not have an address on the WAN bridge: the install script would stop then, but a move does not check it. In
    setup 4, if a host has a network card of its own on the modem's VLAN, that card needs the same name on both hosts.
-2. **Copy the file that keeps the host's own IPv6 off the WAN,** if the old host has it:
+2. **Copy the file that keeps the host's own IPv6 off the WAN,** if the present host has it:
 
    ```sh
    scp /etc/sysctl.d/60-routemox-BRIDGE.conf NEWHOST:/etc/sysctl.d/
    ```
 
 3. **If the router is active and there is a second one,** press "Hand over" on the page.
-4. **Move the container,** on the old host:
+4. **Move the container,** on the present host:
 
    ```sh
    pct migrate NUMBER NEWHOST --restart

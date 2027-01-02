@@ -59,8 +59,8 @@ def about(r):
 # ---- when Routemox takes the place of another router
 
 
-# Devices do not notice the change. They renew after half of the time that the old router gave them, which can be a week
-# and more. From then on, the usual time counts
+# Devices do not notice the change. They renew after half of the time that the existing router gave them, which can be a
+# week and more. From then on, the usual time counts
 KEEP_SECONDS = 7 * 86400
 FEW = 4  # addresses of one device. Somebody who answers for more than these answers for others (proxy ARP)
 DECLINED = 1  # Kea's state for an address that somebody uses whom it does not know

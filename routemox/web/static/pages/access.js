@@ -29,7 +29,7 @@ async function people(place, me) {
     }, { action: "Add" });
   };
   const reset = async (p) => {
-    if (!(await ask(`Reset the password of ${p.name}?`, ["The old one stops working at once. You get a one-time password for them."], "Reset password"))) return;
+    if (!(await ask(`Reset the password of ${p.name}?`, ["The present password stops working at once. You get a one-time password for them."], "Reset password"))) return;
     const done = await send("new-password", { name: p.name });
     if (done) once("New password", p.name, done.ok);
   };
@@ -146,7 +146,7 @@ function secondFactor(account, changed) {
   const withCode = (title, words, action, go, then, danger) => askCode(title, words, action, {}, go, then, danger);
   const draw = (on) => place.replaceChildren(h("h2", {}, "Two-factor sign-in"),
     h("p", { "data-on": String(on) }, on ? "On. Signing in takes your password and a code from your authenticator app." : "Off. With it, someone who learns your password still can’t sign in without your phone."),
-    h("div", { class: "buttons" }, on ? [button("Make new recovery codes", () => withCode("New recovery codes?", "The old ones stop working.", "second-codes", "Make new ones", showCodes), { "data-new-codes": true }),
+    h("div", { class: "buttons" }, on ? [button("Make new recovery codes", () => withCode("New recovery codes?", "The present codes stop working.", "second-codes", "Make new ones", showCodes), { "data-new-codes": true }),
       button("Turn off", () => withCode("Turn off the second factor?", "Your password alone is then enough again.", "second-off", "Turn off", () => { draw(false); changed(); }, true), { "data-turn-off": true })] : button("Set up", setUp, { "data-set-up": true })));
   draw(Boolean(account.second));
   return place;

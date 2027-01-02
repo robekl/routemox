@@ -1,5 +1,5 @@
-"""The devices in the network of this Proxmox host, while the old router still works: which of them has an address that
-the new routers need, and which should keep theirs.
+"""The devices in the network of this Proxmox host, while the existing router still works: which of them has an
+address that the new routers need, and which should keep theirs.
 
 It only asks who has an address (ARP), without an address of its own, so no device learns anything wrong from it.
 """
@@ -64,7 +64,7 @@ def in_use(way_out, ask=apart.ask):
 
 
 def name_of(address):
-    """What the old router's DNS server calls this address, or nothing."""
+    """What the existing router's DNS server calls this address, or nothing."""
     try:
         return socket.gethostbyaddr(address)[0].split(".")[0]
     except OSError:
@@ -82,7 +82,7 @@ def listing(way_out, guests=(), ask=apart.ask, name_of=name_of):
     containers and virtual machines. Older Proxmox versions made them up in the same way as phones do, but they stay."""
     network = ipaddress.ip_network(way_out["network"])
     found = in_use(way_out, ask)
-    found.pop(way_out["gateway"], None)  # the old router
+    found.pop(way_out["gateway"], None)  # the existing router
     os.environ["RES_OPTIONS"] = "timeout:1 attempts:1"  # many routers do not know any names (resolv.conf(5))
     order = sorted(found, key=ipaddress.ip_address)
     with ThreadPoolExecutor(AT_ONCE) as pool:

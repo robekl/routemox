@@ -49,7 +49,9 @@ def test_a_device_gets_a_lease_for_the_address_that_it_has(raw, home):
     assert who(kea) == {address: mac for mac, address in found}
     for lease in kea.leases.values():
         assert lease["subnet-id"] == 4095
-        assert lease["valid-lft"] >= 86400 > home.lease_minutes * 60  # it still counts on the time of the old router
+        assert (
+            lease["valid-lft"] >= 86400 > home.lease_minutes * 60
+        )  # it still counts on the time of the existing router
     before = dict(kea.leases)
     leases.keep(load(raw), found, kea)  # asked twice, and an older lease of the same device may end soon
     assert kea.leases == before
@@ -79,7 +81,7 @@ def test_a_device_whose_name_is_reserved_keeps_its_address(raw, home):
 
 
 def test_what_the_network_says_counts_more_than_an_older_lease(raw, home):
-    """Somebody went back to the old router for a while."""
+    """Somebody went back to the existing router for a while."""
     address = str(home.pool[0])
     kea = Kea({"ip-address": address, "hw-address": TV})
     leases.keep(load(raw), [[PHONE, address]], kea)

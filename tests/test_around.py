@@ -324,7 +324,7 @@ def test_other_addresses_are_asked_for_when_a_device_has_one_of_the_routers(setu
 @pytest.mark.parametrize(
     "gateway, there, found",
     [
-        ("192.168.1.1", {"a192_168_1_1": OLD_ROUTER}, []),  # the old router will be off
+        ("192.168.1.1", {"a192_168_1_1": OLD_ROUTER}, []),  # the existing router will be off
         ("192.168.1.254", {"a192_168_1_254": OLD_ROUTER}, []),
         ("192.168.1.254", {"a192_168_1_1": PRINTER}, ["gateway"]),
         ("192.168.1.1", {"a192_168_1_2": PRINTER}, ["router a"]),
@@ -349,7 +349,7 @@ def test_a_device_with_an_address_of_the_routers_stops_an_installation_with_give
     "link_down, there, codes, runs",
     [
         (True, {}, [], True),
-        (True, {"a192_168_1_1": OLD_ROUTER}, ["old-router-on"], False),
+        (True, {"a192_168_1_1": OLD_ROUTER}, ["existing-router-on"], False),
         (True, {"a192_168_1_3": PRINTER}, ["in-the-way"], False),  # router b is about to be connected
         (False, {"a192_168_1_1": OLD_ROUTER}, [], True),  # that is router a, which works
         (False, {"a192_168_1_2": OLD_ROUTER}, [], True),

@@ -291,7 +291,7 @@ def update():
             p.line((x - gap + 2, 205), (x - 2, 205), arrow=True)
     p.text(
         32, 374,
-        "If a step fails on a router, that router gets its old version back, and the other router does the work.",
+        "If a step fails on a router, that router gets back the version it had, and the other router does the work.",
         size=13.5, color=QUIET,
     )  # fmt: skip
     p.save("update")

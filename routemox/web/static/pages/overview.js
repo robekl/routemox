@@ -32,7 +32,7 @@ const NEXT = {
 function waiting(name, r, state) {
   if (!r.stale?.length) return null;
   const next = !replaceable(state) ? "below" : state.maintenance?.router === name ? "after-maintenance" : r.role === "MASTER" ? "hand-over" : "by-itself";
-  return h("div", { "data-stale": name, "data-next": next }, sign("warn", `Needs a restart to finish an update. Still running old versions: ${r.stale.join(", ")}. ${NEXT[next]}`));
+  return h("div", { "data-stale": name, "data-next": next }, sign("warn", `Needs a restart to finish an update. Still running earlier versions: ${r.stale.join(", ")}. ${NEXT[next]}`));
 }
 
 const other = (name) => (name === "a" ? "B" : "A");

@@ -77,7 +77,7 @@ class Questions:
         places = []
         for router, host in zip(settings.ROUTERS, hosts, strict=False):
             places.append(self.place(router, host, modem_vlan, routers == 2, places, count == 1))
-        mac = self.ask("\nWAN MAC address (your old router's, or this new one)", new_mac(), mac_address)
+        mac = self.ask("\nWAN MAC address (your existing router's, or this new one)", new_mac(), mac_address)
         address = self.fixed_address(network)
         site = first_settings(routers, {"mac": mac, **address}, network, vlan, pool, reserved(places), addresses)
         return Answers(setup, tuple(places), site)
@@ -108,12 +108,12 @@ class Questions:
         return self.ask(f"Second host{shown}", None, another)
 
     def free(self, text, network, pool, letters):
-        """`routers_for`, and no device may have one of them now: a phone, for example, that got it from the old router.
-        A Proxmox host that has one is told about later."""
+        """`routers_for`, and no device may have one of them now: a phone, for example, that got it from the existing
+        router. A Proxmox host that has one is told about later."""
         chosen = routers_for(text, network, pool)
         needed = dict(zip(settings.ROUTERS, chosen or map(str, settings.routers_in(network)), strict=True))
         there = self.who_has(self.hosts.facts[self.hosts.here]["way_out"], list(needed.values()))
-        guests = addresses_of_guests(self.hosts.facts)  # one of them may be the old router, which will be off
+        guests = addresses_of_guests(self.hosts.facts)  # one of them may be the existing router, which will be off
         there = {a: mac for a, mac in there.items() if a not in guests}
         for address in (needed[x] for x in settings.ROUTERS if x not in letters and needed[x] in there):
             self.say(

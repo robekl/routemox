@@ -269,6 +269,27 @@ print("the share of each tin:", [round(r / max(rates), 3) for r in rates])
 sys.exit([round(r / max(rates), 2) for r in rates] != [round(parts[t], 2) for t in metrics.TINS])')
 }
 
+stands_by() { # what live.py tells nft, on a firewall that was just loaded, and again
+  (cd /src && python3 - "$1" <<'PYTHON'
+import json, subprocess, sys
+from pathlib import Path
+from routemox import settings
+from routemox.generate import firewall
+
+site = settings.load(Path(sys.argv[1]).read_text())
+
+def there():
+    done = subprocess.run(("nft", "--json", "list", "set", "inet", "routemox", firewall.STANDBY), capture_output=True, text=True, check=True)
+    return set(next(p["set"] for p in json.loads(done.stdout)["nftables"] if "set" in p).get("elem", []))
+
+assert there() == set()
+for active in (False, False, True, True):
+    subprocess.run(("nft", firewall.standby(site, active)), check=True)
+    assert there() == (set() if active else firewall.gateway_cards(site)), there()
+PYTHON
+  )
+}
+
 blocks_devices() { # what blocked.py tells nft: twice, with a pause, a block for good, and an address
   (cd /src && python3 - "$1" <<'PYTHON'
 import json, subprocess, sys, tempfile, time
@@ -388,6 +409,7 @@ load() { # settings, router
   check "$label nftables" nft -f /etc/routemox/firewall.nft
   check "$label nftables again, as at boot" nft -f /etc/nftables.conf
   [ ! -e /etc/routemox/firewall-log.nft ] || check "$label nftables: firewall log" nft --check -f /etc/routemox/firewall-log.nft
+  [ "$label" != pair/a ] || check "$label stands by" stands_by "$work/$name.yaml"
   [ "$label" != pair/a ] || check "$label blocks devices" blocks_devices "$work/$name.yaml"
   [ "$label" != pair/a ] || check "$label backs up to another machine" backs_up
   [ "$label" != pair/a ] || check "$label asks for a certificate" asks_for_a_certificate

@@ -61,10 +61,11 @@ container was killed at once, "gives up in order" that keepalived on the router 
 
 ### The gateway's MAC address
 
-Measured in January 2027 with a Linux bridge as the switch:
+Measured in January 2027 with `lab/gateway.py`, and before that with a Linux bridge as the switch:
 
 - **Without announcements,** the switch forgot the gateway's virtual MAC address 5 minutes after the last packet from it, and then sent what devices sent to the gateway to every port.
   With one announcement every 2 minutes, it never did.
+- **An idle router that answered such packets** sent an error for 2 of 20 connections that were just being opened. It ignores these packets, so there is no error.
 
 ## Pulled cables and power failures
 

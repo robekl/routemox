@@ -1,7 +1,9 @@
 """What a running router decides, without running any command."""
 
+import fcntl
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -13,6 +15,7 @@ from conftest import load
 
 from routemox import __main__, attackers, blocklist, change, download, handover, health, live
 from routemox.change import Changes
+from routemox.generate import firewall
 
 HOUR = 3600
 
@@ -75,6 +78,166 @@ def test_the_same_state_twice_does_nothing_the_second_time(site, calls):
     calls.clear()
     live.changed("BACKUP", site)
     assert calls == []
+
+
+@pytest.fixture
+def nft(calls, monkeypatch):
+    """The set with the gateways' cards, as the firewall keeps it"""
+
+    def run(*command, **_):
+        if command[0] == "nft" and "--json" in command:
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"nftables": [{}, {"set": {"elem": sorted(kept)}}]}))
+        if command[0] == "nft":
+            calls.append(command)
+            kept.clear()
+            kept.update(re.findall(r'"(\w+)"', command[1]))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    kept = set()
+    monkeypatch.setattr(live, "run", run)
+    return kept
+
+
+def test_only_the_idle_router_ignores_what_is_sent_to_the_gateways(site, nft):
+    cards = {n.gateway_interface for n in site.networks.values()} | {
+        n.gateway_interface_ipv6 for n in site.ipv6_networks
+    }
+    for role in ("BACKUP", "MASTER", "BACKUP", "FAULT"):
+        live.changed(role, site)
+        assert nft == (set() if role == "MASTER" else cards)
+
+
+def test_the_new_active_router_does_not_wait_for_an_earlier_change(site, nft, monkeypatch):
+    live.changed("BACKUP", site)
+    with (live.RUN / "changing").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        active = threading.Thread(target=live.changed, args=("MASTER", site), daemon=True)
+        active.start()
+        active.join(0.5)
+        assert active.is_alive() and nft == set()
+    active.join(10)
+    assert not active.is_alive()
+
+
+def test_a_change_to_idle_that_is_still_going_on_never_has_the_last_word(site, nft, monkeypatch):
+    """keepalived says "idle" and right after it "active". The first call has read its role already."""
+    run, at_nft, go_on, stopping, stop = live.run, *(threading.Event() for _ in range(4))
+
+    def slow(*command, **more):
+        if threading.current_thread() is idle:
+            if command[0] == "nft":
+                at_nft.set()
+                assert go_on.wait(10)
+            else:
+                stopping.set()
+                assert stop.wait(10)
+        return run(*command, **more)
+
+    monkeypatch.setattr(live, "run", slow)
+    idle, active = (threading.Thread(target=live.changed, args=(s, site), daemon=True) for s in ("BACKUP", "MASTER"))
+    idle.start()
+    assert at_nft.wait(10)
+    active.start()
+    active.join(0.3)
+    go_on.set()
+    assert stopping.wait(10)  # from here on, the first call may take long
+    active.join(0.5)
+    assert active.is_alive() and nft == set()
+    stop.set()
+    for one in (idle, active):
+        one.join(10)
+    assert nft == set() and (live.RUN / "done").read_text() == "MASTER"
+
+
+def test_the_role_counts_that_is_there_when_its_turn_comes(site, nft):
+    live.changed("BACKUP", site)
+    with (live.RUN / "gateways").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        waiting = threading.Thread(target=live.take, args=(site,), daemon=True)
+        waiting.start()
+        waiting.join(0.3)
+        assert waiting.is_alive()
+        (live.RUN / "role").write_text("MASTER")
+    waiting.join(10)
+    assert nft == set()
+
+
+def test_the_active_router_tries_again_and_says_it(site, calls, capsys):
+    command = ("nft", firewall.standby(site, active=True))
+    calls.failing = [command]
+    live.RUN.mkdir(parents=True, exist_ok=True)
+    (live.RUN / "role").write_text("MASTER")
+    live.take(site)
+    assert calls == [command] * 2 and capsys.readouterr().out
+    calls.clear()
+    calls.failing = []
+    live.take(site)
+    assert calls == [command] and not capsys.readouterr().out
+
+
+def test_the_internet_side_waits_for_a_hanging_nft_only_twice(site, calls, monkeypatch):
+    asked = []
+
+    def run(*command, **_):
+        asked.append(command[0])
+        return SimpleNamespace(returncode=live.TOOK_TOO_LONG if command[0] == "nft" else 0, stdout="", stderr="")
+
+    monkeypatch.setattr(live, "run", run)
+    live.changed("MASTER", site)
+    assert asked[:3].count("nft") == asked.count("nft") == 2
+
+
+@pytest.mark.parametrize(("lone", "asked"), [(False, 2), (True, 0)])
+def test_the_watch_service_looks_every_10_seconds(raw, calls, monkeypatch, lone, asked):
+    def ends(*_):
+        raise Stop
+
+    looked = []
+    monkeypatch.setattr(live, "stand_by", looked.append)
+    watch = live.Watch("a", load({**raw, "routers": 1}) if lone else load(raw))
+    monkeypatch.setattr(watch, "look_after_truth", lambda *_: None)
+    monkeypatch.setattr(watch, "internet", ends)
+    watch.pings = SimpleNamespace(tick=lambda: None)
+    for now in range(1000, 1000 + 2 * live.STANDBY_SECONDS):
+        with pytest.raises(Stop):
+            watch.step(now)
+    assert len(looked) == asked
+
+
+@pytest.mark.parametrize("role", ["BACKUP", "MASTER"])
+def test_a_firewall_that_was_loaded_again_learns_which_router_it_is_on(site, nft, calls, role):
+    live.changed(role, site)
+    right = set(nft)
+    for wrong in (set(), {"gw0"}):
+        nft.clear()
+        nft.update(wrong)
+        live.stand_by(site)
+        assert nft == right
+    calls.clear()
+    live.stand_by(site)
+    assert calls == []
+
+
+def test_nobody_else_says_so_while_the_role_changes(site, nft, calls):
+    """What was read before would count after it, and the active router would ignore its devices."""
+    live.changed("BACKUP", site)
+    nft.clear()
+    (live.RUN / "role").write_text("MASTER")  # keepalived has said it, and `changed` waits for its turn
+    live.stand_by(site)
+    assert nft == set()
+    (live.RUN / "role").write_text("BACKUP")
+    with (live.RUN / "changing").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        live.stand_by(site)
+        assert nft == set()
+    live.stand_by(site)
+    assert nft
+
+
+def test_a_router_on_its_own_never_ignores_the_gateways(raw, nft, calls):
+    alone = load({**raw, "routers": 1})
+    live.changed("BACKUP", alone)
+    assert calls == [] and firewall.STANDBY not in firewall.table(alone, "a")
 
 
 class Stop(Exception):
@@ -650,7 +813,7 @@ def test_what_did_not_work_is_done_again(site, calls):
 def test_the_internet_side_stays_down_until_the_firewall_is_loaded(site, calls, monkeypatch):
     monkeypatch.setattr(live.health, "firewall", lambda: False)
     live.changed("MASTER", site)
-    assert calls == []
+    assert {c[0] for c in calls} <= {"nft"}
     monkeypatch.setattr(live.health, "firewall", lambda: True)
     watch = live.Watch("a", site)
     calls.says["ip"] = f"1: gw0 inet {site.networks['home'].gateway}/24 scope global gw0"

@@ -45,8 +45,8 @@ from routemox.faults import GAVE_UP
 from routemox.generate import services, wireguard
 from routemox.generate.common import HEARTBEAT_PORT, INSIDE, WAN, hostname
 from routemox.generate.failover import ALONE, ASIDE, HOLD_FILE, STAY
-from routemox.generate.firewall import LOG_COUNTERS
-from routemox.machine import COMMAND, container, read_json, run, write
+from routemox.generate.firewall import LOG_COUNTERS, STANDBY, gateway_cards, standby
+from routemox.machine import COMMAND, TOOK_TOO_LONG, container, read_json, run, write
 from routemox.names import Names
 from routemox.timeline import Recorder, Timeline
 
@@ -76,6 +76,7 @@ GOODBYE_SECONDS = 1
 ATTACKERS_SECONDS = 600
 BLOCKED_SECONDS = 5  # whoever blocks a device tells the other router and the firewall at once
 BLOCKED_AGAIN_SECONDS = 60
+STANDBY_SECONDS = 10  # how often it is looked at whether the firewall knows that this router is idle
 SEEN_AGAIN_SECONDS = 600
 CHOSEN_SECONDS = 60  # see `chosen`
 CERTIFICATE_SECONDS = 60  # how often it is looked at whether it is time to renew it
@@ -139,12 +140,16 @@ def changed(state, site):
     # for mdns.py, which has no rights. keepalived starts this with a umask that would close both (keepalived.conf(5))
     RUN.chmod(0o755)
     (RUN / "role").chmod(0o644)
+    if state == ACTIVE and site.pair:  # at once: an earlier change may take long, and devices are waiting
+        take(site, tries=1)
     with (RUN / "changing").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = (RUN / "role").read_text()
         done = RUN / "done"
         if done.exists() and done.read_text() == state:
             return
+        if site.pair:
+            take(site)
         if state == ACTIVE and site.ipv6_networks:
             try:
                 announce(site, recall_json("prefixes.json"))
@@ -164,6 +169,43 @@ def changed(state, site):
             done.write_text(state)
         else:
             done.unlink(missing_ok=True)
+
+
+def take(site, tries=2):
+    """Take what is sent to the gateways, or ignore it, whatever the newest role asks for. Only one at a time reads the
+    role and acts on it: otherwise a change to idle that is still going on could have the last word, and the active
+    router would ignore its devices.
+
+    The active router must take it, so it tries again after an error. Not after a program that hangs: the internet side
+    waits for this."""
+    with (RUN / "gateways").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        active = read_text(RUN / "role") == ACTIVE
+        for _ in range(tries if active else 1):
+            done = run("nft", standby(site, active), seconds=CHANGE_SECONDS)
+            if done.returncode == 0:
+                return
+            print(f"gateways: {done.stderr.strip()}", flush=True)
+            if done.returncode == TOOK_TOO_LONG:
+                return
+
+
+def stand_by(site):
+    """A firewall that was just loaded takes what is sent to the gateways. On the idle router, this puts that right
+    within 10 seconds. Not while the role changes: `changed` does it itself then, and knows the newest role."""
+    with (RUN / "changing").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        role = read_text(RUN / "role")
+        if not role or read_text(RUN / "done") != role:
+            return
+        done = run("nft", "--json", "list", "set", "inet", "routemox", STANDBY, seconds=health.NFT_SECONDS)
+        with contextlib.suppress(ValueError, KeyError, StopIteration):  # not loaded yet
+            there = next(p["set"] for p in json.loads(done.stdout)["nftables"] if "set" in p).get("elem", [])
+            if set(there) != (set() if role == ACTIVE else gateway_cards(site)):
+                take(site)
 
 
 def gateway_here(site):
@@ -277,6 +319,7 @@ class Watch:
         self.logs_silent_since = None
         self.name_problem = None  # why the public name does not lead here
         self.seen_at = self.counted_at = 0
+        self.stood_at = 0
         self.blocked_due = {}  # {what is to be done about blocked devices: when}
         self.stale, self.stale_at = [], 0
         self.calm_since = None
@@ -715,6 +758,11 @@ class Watch:
                 self.blocked_due[what] = now + BLOCKED_AGAIN_SECONDS
                 start(what)
 
+    def look_after_standby(self, now):
+        if self.partner and not 0 <= now - self.stood_at < STANDBY_SECONDS:
+            self.stood_at = now
+            stand_by(self.site)
+
     def look_after_seen(self, mine, now):
         """The router that stands by does not see what devices send. So it gets the list of their addresses now and
         then, and has it when it takes over. That is more often than a device without a lease would seem to be gone."""
@@ -804,6 +852,7 @@ class Watch:
             changed(ACTIVE, self.site)
             role = ACTIVE
         self.look_after_truth(role, now)
+        self.look_after_standby(now)
         active = role == ACTIVE
         if active:
             self.pings.tick()

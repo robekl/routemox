@@ -9,6 +9,7 @@ from pathlib import Path
 
 COMMAND = "/usr/local/sbin/routemox"  # this program's own, inside a container
 NOTE = "NOTE: "  # the install script shows a line of a container that begins so
+TOOK_TOO_LONG = 124  # as timeout(1) says it
 
 
 def run(*command, seconds=30, given=None):
@@ -18,7 +19,7 @@ def run(*command, seconds=30, given=None):
             command, input=given, capture_output=True, text=True, check=False, timeout=seconds
         )
     except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(command, 124, "", "took too long")
+        return subprocess.CompletedProcess(command, TOOK_TOO_LONG, "", "took too long")
 
 
 NUMBER = Path("/dev/container-number")

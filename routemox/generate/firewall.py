@@ -48,6 +48,7 @@ REMEMBER, MOST_REACHED = 86400, 1000  # seconds; entries in each set
 # Devices that may not use the internet, filled by blocked.py, and the addresses at which they were seen
 BLOCKED, BLOCKED_AT = "blocked", {4: "blocked4", 6: "blocked6"}
 LEARNED_SECONDS, MOST_LEARNED = 3600, 5000
+STANDBY = "standing_by"  # on the idle router: the gateways' cards, see `standby`
 # The addresses that devices use, filled by the firewall itself. seen.py reads them at least every 5 minutes. Each
 # network has sets of its own, so that a device that uses very many addresses takes room only from its own network.
 SEEN_SECONDS, MOST_SEEN = 900, 2000
@@ -525,6 +526,22 @@ def moved(was, now, router):
     return f"flush set inet routemox {MOVED}; add element inet routemox {MOVED} {{ {found} }}"
 
 
+def gateway_cards(settings):
+    return {i for n in settings.networks.values() for i in n.interfaces if i != n.interface}
+
+
+def standby(settings, active):
+    """The nft command after which a router of a pair takes what is sent to the gateways, or ignores it.
+
+    The gateways' cards are up on the idle router too, with the same MAC addresses. A switch that does not know where
+    such an address is sends the packet to both routers. The idle one would say that there is no way to the internet,
+    which ends a connection that is just being opened (measured in January 2027). RFC 9568, section 6.4.2, tells it to
+    discard them."""
+    script = f"flush set inet routemox {STANDBY}"
+    cards = ", ".join(f'"{card}"' for card in sorted(gateway_cards(settings)))
+    return script if active else f"{script}; add element inet routemox {STANDBY} {{ {cards} }}"
+
+
 def table(settings, router):
     inside = [i for n in settings.networks.values() for i in n.interfaces]
     everywhere, vpn = [i for n in settings.places.values() for i in n.interfaces], _vpn(settings)
@@ -662,6 +679,7 @@ def table(settings, router):
     ]
     if settings.pair:
         out.append(f"  set {MOVED} {{ type ipv4_addr; flags timeout; }}")
+        out.append(f"  set {STANDBY} {{ type ifname; }}")
     if settings.firewall_log:
         out += [f"  counter {name} {{}}" for name in LOG_COUNTERS.values()]
         out += [f"  limit {name} {{ rate over {LOG_ALL}; }}" for name in LOG_LIMITS.values()]
@@ -671,8 +689,10 @@ def table(settings, router):
         ]
     strangers = ["type filter hook prerouting priority mangle; policy accept;", *_strangers(settings)]
     seen = ["type filter hook prerouting priority mangle - 1; policy accept;", *_seen(settings)]
+    ignored = ["type filter hook prerouting priority raw; policy accept;", f"iifname @{STANDBY} drop"]
     for name, rules in (
         *_log(settings).items(),  # first: a rule can only jump to a chain that is known
+        *([("standby", ignored)] if settings.pair else []),
         ("seen", seen),
         ("strangers", strangers),
         ("input", chain_in),

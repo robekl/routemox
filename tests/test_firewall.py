@@ -50,6 +50,18 @@ def test_who_can_reach_what(site, source, to, version, expected):
     assert passes(site, source, to, version, dport=22) is expected
 
 
+def test_the_idle_router_ignores_what_is_sent_to_the_gateways(site):
+    """Before anything else looks at it. Only the cards in the set count, and a firewall that was just loaded has none
+    there: an active router must never begin with ignoring its devices."""
+    text = firewall.table(site, "a")
+    hook, *rules = chain(text, "standby")
+    assert "hook prerouting priority raw;" in hook and "policy accept;" in hook
+    assert rules == [f"iifname @{firewall.STANDBY} drop"]
+    assert f"  set {firewall.STANDBY} {{ type ifname; }}" in text.splitlines()
+    cards = set(re.findall(r'"([^"]+)"', firewall.standby(site, active=False)))
+    assert cards == firewall.gateway_cards(site) and not cards & {n.interface for n in site.networks.values()}
+
+
 @pytest.mark.parametrize(
     "address", ["192.168.100.1", "10.99.0.1", "172.20.0.1", "100.64.0.1", "169.254.1.1", "fd00::1"]
 )

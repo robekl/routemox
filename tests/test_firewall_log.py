@@ -92,8 +92,8 @@ def test_late_packets_are_not_noted(logged):
 
 
 def test_every_blocking_rule_has_its_reason_or_is_left_out_on_purpose(logged):
-    """What nobody is told: packets of connections that have ended, what comes for a blocked device, and IPv6 through
-    WireGuard, which is refused at once so that a device takes IPv4."""
+    """What nobody is told: packets of connections that have ended, what comes for a blocked device, IPv6 through
+    WireGuard, which is refused at once so that a device takes IPv4, and what the other router takes."""
     logged["port_mapping"] = {"enabled": True, "devices": ["console"]}
     text = firewall.table(load(logged), "a")
     used = set(re.findall(r"jump (\w+)", text))
@@ -104,7 +104,7 @@ def test_every_blocking_rule_has_its_reason_or_is_left_out_on_purpose(logged):
     last = None
     for line in (line.strip() for line in text.splitlines()):
         if re.search(r"(drop|reject with \S+ \S+)$", line) and "jump" not in (last or ""):
-            assert "ct state invalid" in line or "daddr @blocked" in line, line
+            assert "ct state invalid" in line or "daddr @blocked" in line or firewall.STANDBY in line, line
         last = line
 
 

@@ -10,7 +10,7 @@ answers that such a name does not exist (NXDOMAIN). It is on after the installat
 - **The list** is OISD small (`https://small.oisd.nl/rpz`): about 71,000 names, 4 MB (December 2026). It is under GPL-3.0. The router
   downloads it from there, and Routemox contains no copy.
 - **Not blocked:** ads that come from the same name as the web page around them, and anything for a device that asks another DNS server
-  (see ["DNS interception"](#dns-interception)).
+  (see ["DNS interception"](#dns-interception)), such as an iPhone with [iCloud Private Relay](#icloud-private-relay).
 - **Your own entries** (`dns.blocking.allow` and `block`) also count for all subdomains. The first match wins: names that Routemox needs
   itself, names you allow, names you block, the list.
 - **What Routemox needs itself is never blocked:** the local domain, the reverse zones, and the servers that it asks, such as those for the
@@ -97,7 +97,7 @@ interception, the firewall redirects their queries to the router, and the answer
 after the installation (`dns.intercept`).
 
 - **Covered:** queries to port 53, over UDP and TCP, over IPv4 and IPv6, to any address outside your networks.
-- **Not covered:** DNS over TLS, DNS over HTTPS, and queries to DNS servers in your networks.
+- **Not covered:** DNS over TLS, DNS over HTTPS, [iCloud Private Relay](#icloud-private-relay), and queries to DNS servers in your networks.
 - **What may stop working:** a recursive resolver of your own, such as Pi-hole with Unbound, because it asks authoritative servers
   directly; zone transfers and dynamic updates (RFC 2136) to an external server; and a device that needs a certain DNS server without a
   VPN. Leave these devices out.
@@ -105,6 +105,47 @@ after the installation (`dns.intercept`).
   MAC address in every network, so all IPv6 addresses of the device are covered.
 - **After you turn it on or off,** a device that keeps a socket open changes over only after a pause of 2 minutes in its queries, or when
   it restarts. Most devices use a new connection for each query and change over at once.
+
+## iCloud Private Relay
+
+Private Relay is Apple's carefully designed privacy service for people who pay for iCloud+. A person turns it on for their iPhone, iPad or Mac, and what goes through it goes
+around the DNS blacklist and DNS interception.
+
+**What goes through it,** in [Apple's words](https://developer.apple.com/icloud/prepare-your-network-for-icloud-private-relay/) (January 2027): "web browsing in Safari, DNS resolution
+queries, and insecure http app traffic".
+
+| On such a device | The way it takes |
+|---|---|
+| Websites in Safari | Through the relay, which also looks up the name |
+| DNS queries of other browsers and apps | Through the relay, so the blacklist does not see them either |
+| Unencrypted connections (HTTP) of apps | Through the relay |
+| Encrypted connections of other browsers and apps | Directly, like those of every other device |
+| Addresses in your networks, and names that exist only at home | Directly |
+| A name that exists at home and on the internet too | Perhaps with the answer from the internet. See below |
+
+**How it gets past the router:** the device opens an encrypted connection to a relay of Apple, which knows your public address, and not which name or website is wanted. Two things go through it, says [Apple's overview](https://www.apple.com/icloud/docs/iCloud_Private_Relay_Overview_Dec2021.pdf) (December 2021):
+
+- **DNS queries** go on to a DNS server on the internet, which does not learn who asked (Oblivious DNS over HTTPS).
+- **Websites in Safari and unencrypted connections** go on to a second relay of another company. It connects to the website, and does not know who asked either.
+
+The connection uses QUIC (UDP port 443), and HTTP/2 where QUIC is blocked. So blocking UDP port 443 does not turn Private Relay off.
+
+**Names at home:** the relay or the DNS server on the internet sends the device back to your network only if a name "is not a public internet name". If you have a local DNS record for a name that also exists on the
+internet, such a device may therefore get the other address. This follows from Apple's description and is not tested.
+
+**What that means for the router,** which sees only a connection to Apple's relay:
+
+- **The DNS blacklist** blocks nothing there, because the queries go to another DNS server.
+- **DNS interception** finds no query on port 53 that it could redirect.
+- **The lists of known attackers** do not recognize the website's address in outgoing connections.
+- **What still works:** blocking the whole device, traffic shaping, port forwards, and every rule between your networks.
+
+**To turn it off for your home:**
+
+- **For one person:** open the settings of your Wi-Fi network on one of their devices and turn off "Limit IP Address Tracking". It then counts for this network on [all their devices](https://support.apple.com/en-us/102022).
+- **For every device:** add `mask.icloud.com` and `mask-h2.icloud.com` under "Always block" (page "DNS, NTP, email", "DNS blacklist", "Advanced options"). The router then answers that these names
+  do not exist. Apple names this as the fastest and most reliable way for networks that have to block Private Relay. The device tells its owner, who can turn it off for this network or use another one. This takes away privacy
+  that somebody pays for, so talk about it first.
 
 ## NTP interception
 

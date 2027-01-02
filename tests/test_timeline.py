@@ -729,6 +729,7 @@ def watch(site, monkeypatch, tmp_path):
         live.RUN.mkdir(parents=True)
         w = live.Watch(router, site)
         made = w.recorder.make()  # with the folders of now
+        made.run = lambda *_, **__: SimpleNamespace(returncode=1, stdout="")
         w.recorder.make = lambda: made
         w.recorder.hand = w.recorder.take  # at once, and not in its thread
         what, sent = [], []
@@ -751,6 +752,7 @@ def quiet(w, monkeypatch, **mine):
     monkeypatch.setattr(w.changes, "pending", lambda: None)
     monkeypatch.setattr(live.health, "failures", lambda checks: [])
     monkeypatch.setattr(live.metrics, "counters", lambda: None)
+    monkeypatch.setattr(live, "queues_of", lambda *_: dict)  # this would run a program
     monkeypatch.setattr(w, "pings", SimpleNamespace(tick=lambda: None, there=lambda: True, history=[]))
     (live.RUN / "role").write_text("MASTER")
 

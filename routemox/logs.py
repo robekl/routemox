@@ -107,7 +107,7 @@ def opened(server, port, seconds):
         raise Trouble("no-answer", error.strerror or str(error)) from None
     plain.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
     if hasattr(socket, "TCP_USER_TIMEOUT"):  # a server that is gone is noticed soon (tcp(7)). Not on a Mac
-        plain.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, ANSWER_SECONDS * 1000)
+        plain.setsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT, int(ANSWER_SECONDS * 1000))
     plain.settimeout(seconds)
     return plain
 

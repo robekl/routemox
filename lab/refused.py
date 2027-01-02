@@ -13,7 +13,7 @@ import sys
 import time
 
 import changes
-from changes import inside, keep, say, settings, state, until
+from changes import address, inside, keep, say, settings, state, until
 from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, PROVIDER, ROUTERS
 
 UNIT = "routemox-firewall-log"
@@ -85,7 +85,7 @@ def main():
     say(here is not None, f"router {here} is active")
     idle = "b" if here == "a" else "a"
     before = inside(ROUTERS[here], COMMAND, "history").splitlines()[-1].split()[0]
-    home = inside(HOME, "hostname", "-I").split()[0]
+    home = address(HOME)
     mac = inside(GUEST, "cat", "/sys/class/net/eth0/address").strip()
     wan = re.search(r"inet (\S+)/", inside(ROUTERS[here], "ip", "-4", "-o", "address", "show", "dev", "wan"))[1]
     try:

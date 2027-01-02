@@ -13,7 +13,7 @@ import sys
 import time
 
 import changes
-from changes import inside, keep, say, settings, state, text, until
+from changes import address, inside, keep, say, settings, state, text, until
 from drill import pct
 from names import ACTIVE, COMMAND, HOME, HOME_NET, ROUTERS
 
@@ -91,7 +91,7 @@ def backup(active, idle, start):
         inside(router, "rm", "-f", "/var/lib/routemox/backup.json")
     line = inside(ROUTERS[active], "python3", "-B", "-c", PREPARE)
     said = inside(HOME, "sh", "-c", SERVER, stdin=line) + inside(HOME, "sh", "-c", START)
-    host = f"{HOME_NET}.11"
+    host = address(HOME)
     key = inside(ROUTERS[active], "python3", "-B", "-c", SCAN, host, str(PORT)).strip()
     if not say(key.startswith("ssh-ed25519 "), "the other machine shows its key"):
         sys.exit(said + key)

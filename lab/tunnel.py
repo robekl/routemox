@@ -15,9 +15,9 @@ import threading
 import time
 
 import changes
-from changes import inside, keep, say, settings, state, until
+from changes import address, inside, keep, say, settings, state, until
 from drill import pct
-from names import ACTIVE, COMMAND, HOME_GATEWAY, HOME_NET, PROVIDER, ROUTERS, SITE
+from names import ACTIVE, COMMAND, HOME, HOME_GATEWAY, PROVIDER, ROUTERS, SITE
 
 OCTET, PORT, CARD = 77, 51820, "away"
 GATEWAY = f"{SITE}.{OCTET}.1"
@@ -48,8 +48,9 @@ def has(router):
     return "vpn" in inside(ROUTERS[router], "ip", "-br", "link")
 
 
-def connect(container, text):
-    """The configuration of a device, for wg and ip. Without wg-quick, only the home's addresses go into the tunnel."""
+def connect(container, text, home):
+    """The configuration of a device, for wg and ip. Without wg-quick, only the router and the device `home` are
+    reached through the tunnel."""
     parts = dict(line.split(" = ", 1) for line in text.splitlines() if " = " in line)
     conf = "\n".join(line for line in text.splitlines() if not line.startswith(("Address", "DNS")))
     address = parts["Address"].split(",")[0]
@@ -58,7 +59,7 @@ ip link delete {CARD} 2>/dev/null
 ip link add {CARD} type wireguard && cat >/tmp/away.conf && wg setconf {CARD} /tmp/away.conf && rm /tmp/away.conf &&
 ip address add {address} dev {CARD} && ip link set {CARD} mtu 1420 up &&
 ip route replace {SITE}.{OCTET}.0/24 dev {CARD} &&
-ip route replace {HOME_NET}.11/32 dev {CARD}"""
+ip route replace {home}/32 dev {CARD}"""
     return inside(container, "sh", "-c", script, stdin=conf + "\n")
 
 
@@ -84,7 +85,7 @@ class Ping:
 def main():
     active = next(r for r in ROUTERS if state(r).get("role") == ACTIVE)
     idle = next(r for r in ROUTERS if r != active)
-    start = settings(active)
+    start, home = settings(active), address(HOME)
     say(well(), f"both routers are well, and {active} is active")
     inside(PROVIDER, "sh", "-c", "command -v wg >/dev/null || apt-get -qq install -y wireguard-tools")
     public = inside(ROUTERS[active], "ip", "-4", "-br", "address", "show", "wan").split()[2].split("/")[0]
@@ -101,11 +102,11 @@ def main():
         say(until(15, lambda: has(active)), "the active router has the interface")
         say(not has(idle), "the idle one does not")
 
-        print(connect(PROVIDER, made["text"]), end="")
+        print(connect(PROVIDER, made["text"], home), end="")
         ping = Ping(PROVIDER, GATEWAY)
         say(until(10, lambda: ping.times), "the device is connected")
-        home = inside(PROVIDER, "ping", "-c", "3", "-W", "2", f"{HOME_NET}.11")
-        say(" 0% packet loss" in home, "and reaches the home network")
+        said = inside(PROVIDER, "ping", "-c", "3", "-W", "2", home)
+        say(" 0% packet loss" in said, "and reaches the home network")
         found = inside(PROVIDER, "python3", "-c", ASK_DNS, GATEWAY, "routemox.home.arpa")
         say(HOME_GATEWAY in found, "the router's DNS server answers it")
         size = inside(PROVIDER, "ping", "-M", "do", "-s", "1392", "-c", "2", "-W", "2", GATEWAY)

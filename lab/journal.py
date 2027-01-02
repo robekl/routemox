@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import changes
-from changes import inside, keep, say, settings, state, until
+from changes import address, inside, keep, say, settings, state, until
 from drill import pct
 from names import ACTIVE, COMMAND, HOME, IDLE, ROUTERS
 
@@ -81,9 +81,9 @@ def main():
     idle = "b" if here == "a" else "a"
     before = inside(ROUTERS[here], COMMAND, "history").splitlines()[-1].split()[0]
     serve()
-    address = inside(HOME, "hostname", "-I").split()[0]
+    server = address(HOME)
     write(900_001, 900_003)  # before it is on: these must not be sent
-    on = {"enabled": True, "server": address, "certificate": inside(HOME, "cat", f"{TLS}/server.crt")}
+    on = {"enabled": True, "server": server, "certificate": inside(HOME, "cat", f"{TLS}/server.crt")}
     try:
         said = keep(here, {**settings(here), "logs": on}, "logs")
         say("KEPT" in said, f"logs are on: {said.split()[:2]}")

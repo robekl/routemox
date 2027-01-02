@@ -31,6 +31,12 @@ def inside(container, *command, stdin=None):
     return done.stdout + done.stderr
 
 
+def address(container):
+    """Its IPv4 address. `hostname -I` promises no order, and the device has IPv6 addresses too"""
+    said = inside(container, "ip", "-4", "-json", "address", "show", "dev", "eth0", "scope", "global")
+    return next(a["local"] for card in json.loads(said) for a in card.get("addr_info", ()) if a)
+
+
 def say(ok, what):
     global failed
     failed |= not ok

@@ -1,15 +1,18 @@
 """./install update: what happens to the routers, whatever goes wrong. No test here reaches a host."""
 
+import copy
 import json
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from conftest import SITE
 
-from routemox import live
+from routemox import live, settings
 from routemox.installer import __main__ as install
 from routemox.installer import facts, plan, update
 from routemox.installer.update import Router
@@ -144,6 +147,53 @@ def test_an_update_sets_the_start_order_unless_somebody_chose_one(tmp_path, star
         done = subprocess.run(command, env=path, check=True, capture_output=True, text=True)  # noqa: S603 - our own
         assert (tmp_path / "asked").read_text().split() == ["set", str(r.container), "--startup", "order=1"]
         assert done.stdout.startswith(plan.NOTE) is not works
+
+
+def stored(text):
+    """As Proxmox keeps the notes of a container (PVE::LXC::Config::write_pct_config)"""
+    return "".join(f"#{line.replace('%', '%25').replace(':', '%3A')}\n" for line in text.splitlines())
+
+
+def new_notes(r):
+    """What the next update makes of them, or None"""
+    words = [s.command[-1] for s in update.renew(r, WAYS[0]) if "--description" in s.command[-1]]
+    return shlex.split(words[0])[4] if words else None
+
+
+def test_the_notes_in_proxmox_follow_the_address_and_are_left_alone_if_somebody_changed_them():
+    r = replace(routers()[0], site=SITE, startup="order=1")
+    now = new_notes(r)
+    assert f"https://{settings.check(SITE).way_in.gateway}" in now
+    for text, after in {
+        now: None,
+        plan.notes("a", "https://192.168.77.1"): now,  # the network has changed since
+        plan.notes("a", "http://192.168.77.1"): now,
+        f"{now}\nMine": None,
+        "Call Kim: 100%": None,
+    }.items():
+        there = facts.guest(f"{stored(text)}hostname: routemox-a\n[before]\n#older\n")["notes"]
+        assert (there, new_notes(replace(r, notes=there))) == (text, after)
+    assert new_notes(replace(r, site={"networks": "odd"})) is None
+
+
+def test_the_notes_name_the_page_where_it_really_is():
+    site = copy.deepcopy(SITE)
+    first, second = list(site["networks"])[:2]
+    site["networks"][first].pop("web_page", None)
+    site["networks"][second]["web_page"] = True
+    site["web_page"] = {"https": {"enabled": False}, "http": {"enabled": True}}
+    checked = settings.check(site)
+    assert plan.page(checked) == f"http://{checked.networks[second].gateway}"
+
+
+@pytest.mark.parametrize(("dry_run", "startup", "ran"), [(False, "", 2), (True, "", 0), (False, "order=2", 0)])
+def test_the_same_version_again_still_puts_right_what_the_host_has(monkeypatch, dry_run, startup, ran):
+    found, done = [replace(r, startup=startup) for r in routers(new="ab")], []
+    monkeypatch.setattr(install, "look", lambda *_: found)
+    monkeypatch.setattr(install, "carry_out", lambda steps, hosts: done.extend(steps) or True)
+    args = install.argparse.Namespace(dry_run=dry_run)
+    assert install.renew(args, None, None) == 0
+    assert len(done) == ran
 
 
 CASES = [{}, {"active": "b"}, {"count": 1}, {"new": "b"}, {"new": "a"}, {"new": "a", "active": "b"}]

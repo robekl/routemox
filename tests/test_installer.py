@@ -184,6 +184,12 @@ def test_a_router_starts_first_and_stops_last_on_its_host(every_setup):
     assert made and all(c[c.index("--startup") + 1] == "order=1" for c in made)
 
 
+def test_proxmox_shows_which_router_a_container_is(every_setup):
+    made = [c for c in commands(*every_setup) if c[:2] == ("pct", "create")]
+    told = [c[c.index("--description") + 1] for c in made]
+    assert len(set(told)) == len(made) and all(map(plan.our_notes, told))
+
+
 def test_new_routers_start_disconnected(every_setup):
     made = [c for c in commands(*every_setup) if c[:2] == ("pct", "create")]
     assert len(made) == len(every_setup[0].places)

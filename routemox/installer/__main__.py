@@ -539,7 +539,13 @@ def renew(args, hosts, questions):
         return 1
     print_versions(found, to)
     if all(r.has(to) for r in found):
-        print("Nothing to do.")
+        steps = [s for r in found for s in update.on_host(r)]  # the address of the web page may have changed since
+        if args.dry_run:
+            list_commands(steps)
+        elif steps:
+            return 0 if carry_out(steps, hosts) else 1
+        if not steps:
+            print("Nothing to do.")
         return 0
     old = next(r for r in found if not r.has(to))
     print_defaults(update.new_defaults(old.site, old.defaults, settings.DEFAULTS))

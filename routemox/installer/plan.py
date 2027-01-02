@@ -465,13 +465,40 @@ if [ -e "$new" ]; then rm -f "$new"; fi
 true"""
 
 
-def look_after(container, startup):
+def notes(router, page):
+    """What Proxmox shows on the container's summary page, in Markdown. Only what stays true: nothing on the host would
+    keep a role or a state right. page: the address of the web page"""
+    return f"""**Routemox, router {router.upper()}.** Web page: {page}
+
+Change the settings on the web page, and not here. `./install update` on the Proxmox host updates Routemox.
+
+Leave Proxmox's firewall off for the network cards of this container. Routemox has its own firewall."""
+
+
+def page(site):
+    return f"{'https' if site.https else 'http'}://{site.way_in.gateway}"
+
+
+def our_notes(text):
+    """Did Routemox write this, with whatever address the page had then? Anything else belongs to somebody. Whoever
+    changes the text of `notes` adds the one before here, or an update would leave it."""
+    return any(re.fullmatch(re.escape(notes(r, "@")).replace("@", r"https?://[0-9.]+"), text) for r in settings.ROUTERS)
+
+
+def look_after(r):
     """A command for the host, for what an older version did not set; None if there is nothing. What somebody chose
     stays. If it fails, the update goes on."""
-    if startup:
+    options = [] if r.startup else [*FIRST]
+    try:
+        text = notes(r.router, page(settings.check(r.site)))
+    except settings.SettingsError:  # the router's version may know more
+        text = r.notes
+    if text != r.notes and (not r.notes or our_notes(r.notes)):
+        options += ["--description", text]
+    if not options:
         return None
-    failed = shlex.quote(f"{NOTE}the start order of container {container} could not be set. Everything else works.")
-    return "sh", "-c", f"{shlex.join(('pct', 'set', str(container), *FIRST))} || echo {failed}"
+    failed = shlex.quote(f"{NOTE}the start order or the notes of container {r.container} could not be changed.")
+    return "sh", "-c", f"{shlex.join(('pct', 'set', str(r.container), *options))} || echo {failed}"
 
 
 def create(answers, p, chosen, outside):
@@ -495,6 +522,7 @@ def create(answers, p, chosen, outside):
             *("pct", "create", ct, chosen, "--hostname", f"routemox-{p.router}", "--tags", TAG, "--ostype", "debian"),
             *("--unprivileged", "1", "--features", "nesting=1", "--timezone", "host"),
             *("--onboot", "1" if answers.start_with_host else "0", *FIRST),
+            *("--description", notes(p.router, page(site))),
             *("--cores", str(CORES), "--memory", str(MEMORY_MB), "--swap", "0", "--rootfs", f"{p.storage}:{DISK_GB}"),
             *(word for name, text in cards.items() for word in (f"--{CARDS[name]}", text)),
         ),

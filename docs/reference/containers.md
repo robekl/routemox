@@ -21,6 +21,8 @@ Each router is an unprivileged Debian 13 container with the network cards `wan` 
   [you move it](../maintenance.md#move-a-router-to-another-proxmox-host).
 - **A router starts first on its host and stops last** (`startup: order=1`), so other guests find DHCP, DNS and the internet sooner. Proxmox starts
   guests without an order after those that have one (pct(1)), but does not wait until the router works. `./install update` sets this only if nobody has set a start order or a delay for the router.
+- **The container's notes in Proxmox** name the router and the address of its web page. `./install update` keeps the notes up to date, unless somebody
+  has changed them.
 
 ### What the host does at each start
 

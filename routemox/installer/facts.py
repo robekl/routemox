@@ -11,6 +11,7 @@ import platform
 import re
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote
 
 MODULES = ("macvlan", "sch_cake", "ifb", "act_mirred")
 # A router works without them, but not that function: WireGuard, the firewall log
@@ -121,18 +122,21 @@ def free_cards(own, folder=NET):
 
 def guest(text):
     """The live part of a container's or VM's configuration; snapshots follow it in sections of their own."""
-    values = {}
+    values, notes = {}, []
     for line in text.splitlines():
         if line.startswith("["):
             break
+        if line.startswith("#"):  # Proxmox keeps the notes here, percent-encoded
+            notes.append(unquote(line[1:]))
         key, found, value = line.partition(":")
-        if found and not key.startswith("#"):
+        if found and not line.startswith("#"):
             values[key.strip()] = value.strip()
     return {
         "name": values.get("hostname") or values.get("name", ""),
         "tags": [t for t in re.split(r"[;, ]", values.get("tags", "")) if t],
         "cards": {k: v for k, v in values.items() if re.fullmatch(r"net\d+", k)},
         "startup": values.get("startup", ""),
+        "notes": "\n".join(notes).strip(),
     }
 
 

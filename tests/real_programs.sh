@@ -37,7 +37,7 @@ nothing_missing() { # an update of Routemox asks for this. Debian's services mus
 }
 
 install_packages() { # exactly what the install script runs, and what only the tests need
-  sh /src/routemox/installer/packages.sh && apt-get -qy install --no-install-recommends python3-pytest
+  sh /src/routemox/installer/packages.sh && apt-get -qy install --no-install-recommends python3-pytest python3-pytest-xdist
 }
 
 all_enabled() { # one by one: with several names, one that is enabled is enough for systemctl (systemctl(1), is-enabled)
@@ -520,5 +520,5 @@ load other a
 load named a
 
 cp -R /src "$work/src"
-check "tests" sh -c "cd $work/src && python3 -m pytest -q -p no:cacheprovider tests"
+check "tests" sh -c "cd $work/src && python3 -m pytest -q -n auto -p no:cacheprovider tests"
 exit $failed

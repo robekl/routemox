@@ -219,7 +219,7 @@ def test_a_day_is_found_however_it_is_written(tmp_path, text):
 
 
 @pytest.mark.parametrize(
-    "name", ["install", ".github/check.yml", "lab/a.py", "tests/a.py", *(f"docs/a{k}" for k in KINDS)]
+    "name", ["install", ".github/check.yml", "lab/a.py", "tests/a.py", *(f"docs/a{k}" for k in sorted(KINDS))]
 )
 def test_a_day_is_found_in_every_kind_of_file(tmp_path, name):
     put(tmp_path, name, f"# read on {DAYS[0]}\n")

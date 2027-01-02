@@ -441,6 +441,8 @@ GOOD = blocklist.pack(sorted(MANY))
         (GOOD[: len(GOOD) // 8 * 4], "damaged"),
         (GOOD, None),
     ],
+    # a packed list has the time in it
+    ids=["record", "include", "capitals", "empty", "small", "no-base64", "no-gzip", "cut", "good"],
 )
 def test_a_copy_that_is_damaged_is_not_used(place, names, problem):
     place.theirs = {"names": names, "at": NOW}

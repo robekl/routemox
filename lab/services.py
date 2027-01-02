@@ -12,10 +12,9 @@ import sys
 import threading
 import time
 
+import blocks
 from drill import pct
 from names import ACTIVE, COMMAND, GUEST, GUEST_GATEWAY, HOME, HOME_GATEWAY, PROVIDER, ROUTERS
-
-import lab
 
 OUTSIDE = "198.51.100.1"  # the provider's own server
 CA = "/etc/ssl/certs/ca-certificates.crt"
@@ -212,9 +211,8 @@ except settings.SettingsError as error: print(error)
 
 def pings_home():
     """Does the pretend internet reach the device at home with ping over IPv6?"""
-    start = lab.BLOCKS.split("::")[0]
-    shown = inside(HOME, "ip", "-6", "-o", "address", "show", "dev", "eth0", "scope", "global").split()
-    address = next(a.split("/")[0] for a in shown if a.startswith(start))
+    # An address of a block that the provider has replaced stays for up to 2 hours, and nothing answers there
+    address = next(a for a, preferred in blocks.addresses().items() if preferred)
     return " 0% packet loss" in inside(PROVIDER, "ping", "-6", "-n", "-c", "3", "-i", "0.3", "-W", "2", address)
 
 
